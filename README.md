@@ -112,7 +112,7 @@
 ### 环境要求
 
 - Minecraft 1.20.4
-- Fabric Loader 0.19.3 或更高版本
+- Fabric Loader 0.15.0 或更高版本（开发与测试使用 0.15.3）
 - Fabric API 0.97.0+1.20.4
 - Java 17
 
@@ -130,7 +130,7 @@
 git clone https://github.com/XiaoEliot/Advanced-Player-Detector.git
 cd Advanced-Player-Detector
 
-# 构建模组
+# 构建模组（Windows 请改用 .\gradlew.bat build）
 ./gradlew build
 
 # 构建产物位于 build/libs/ 目录
@@ -274,13 +274,21 @@ src/main/java/com/advplayerdetector/
 | 组件 | 版本 |
 |------|------|
 | Minecraft | 1.20.4 |
-| Fabric Loader | 0.19.3+ |
+| Fabric Loader | 0.15.0+（开发构建 0.15.3） |
 | Fabric API | 0.97.0+1.20.4 |
 | Fabric Loom | 1.6-SNAPSHOT |
 | Java | 17 |
 | Gradle | 8.10 |
 
 ## 更新日志
+
+### 2026-12-07 - 开源仓库整理
+
+- **仓库与元数据**：新增 `.gitignore`、`.gitattributes` 与 MIT `LICENSE`；`fabric.mod.json` 的作者修正为 `XiaoEliot`，`contact` 指向实际仓库，图标路径指向 `assets/adv_player_detector/icon.png`
+- **资源**：新增 128×128 模组图标（`src/main/resources/assets/adv_player_detector/icon.png`）
+- **文档**：README 顶部补充 Minecraft / Fabric / License badges，克隆地址替换为实际仓库 URL；环境要求中的 Fabric Loader 版本修正为与 `fabric.mod.json` 的 `>=0.15.0` 一致
+- **数据/配置变更**：无数据库迁移、无新增环境变量、无新增依赖
+- **部署与运维注意**：无需特殊迁移，直接重新构建即可（Linux/macOS 用 `./gradlew build`，Windows 用 `.\gradlew.bat build`）
 
 ### v1.4.0 (2026-10-25)
 

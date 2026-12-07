@@ -33,7 +33,8 @@ public class PlayerDetectorScreenHandler extends ScreenHandler {
     public PlayerDetectorScreenHandler(int syncId, PlayerInventory playerInventory, PacketByteBuf buf) {
         super(ModScreenHandlers.PLAYER_DETECTOR, syncId);
         this.be = null;
-        this.configData = buf.readNbt();
+        NbtCompound received = buf.readNbt();
+        this.configData = received != null ? received : new NbtCompound();
         this.blockPos = buf.readBlockPos();
     }
 

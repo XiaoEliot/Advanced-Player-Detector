@@ -18,6 +18,10 @@ public class DetectorNetworkC2S {
         ServerPlayNetworking.registerGlobalReceiver(CONFIG_SYNC_PACKET, (server, player, handler, buf, sender) -> {
             BlockPos pos = buf.readBlockPos();
             NbtCompound configNbt = buf.readNbt();
+            if (configNbt == null) {
+                AdvPlayerDetectorMod.LOGGER.warn("Received empty config payload from {}.", player.getName().getString());
+                return;
+            }
 
             // 在主线程中处理配置更新
             server.execute(() -> {

@@ -113,6 +113,13 @@ public class SelectionWandItem extends Item {
             return TypedActionResult.success(stack);
         }
 
+        // 选区过程中可能被撤销 OP，应用范围前重新校验，避免借旧会话越权修改检测器
+        if (!player.hasPermissionLevel(2)) {
+            SESSIONS.remove(player.getUuid());
+            player.sendMessage(Text.translatable("advplayerdetector.gui.no_permission"), true);
+            return TypedActionResult.success(stack);
+        }
+
         UUID playerId = player.getUuid();
         Session session = SESSIONS.get(playerId);
         if (session == null) {

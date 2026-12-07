@@ -94,7 +94,13 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
     private int pulseRemainingTicks = 0;
     private final Set<UUID> playersInRange = new HashSet<>();
     private UUID occupyPlayerUuid = null; // FIRST_COME 模式下的锁定玩家
+    /** NEAREST 模式下本轮已触发的玩家；其仍在区域内时不重复触发 */
+    private UUID nearestTriggeredPlayer = null;
+    /** 占用期间按进入方向符合条件、但尚未触发的玩家；空闲后补触发 */
+    private final Set<UUID> pendingNearestEntries = new HashSet<>();
     private final Map<UUID, UUID> activePlayerSessions = new HashMap<>(); // playerUUID -> sessionUUID
+    /** 已排队的兜底序列（playerUUID -> sessionUUID）；按玩家去重，方块被破坏时一并取消 */
+    private final Map<UUID, UUID> fallbackSessions = new HashMap<>();
     /** 上一轮扫描时各玩家所在位置，用于判断从哪个方向进入检测范围 */
     private final Map<UUID, Vec3d> lastPlayerPositions = new HashMap<>();
 
@@ -108,6 +114,9 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
 
     public static void serverTick(World world, BlockPos pos, BlockState state, PlayerDetectorBlockEntity be) {
         if (world.isClient() || !(world instanceof ServerWorld serverWorld)) return;
+
+        // 清理已经执行完的会话记录，避免状态长期滞留
+        be.pruneFinishedSessions();
 
         // 脉冲红石倒计时
         if (be.redstoneMode == REDSTONE_PULSE && be.pulseRemainingTicks > 0) {
@@ -253,10 +262,30 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
     private void handleNearestMode(MinecraftServer server, ServerWorld world, List<ServerPlayerEntity> playersInBox,
                                    Set<UUID> eligibleEntries, boolean filterByDirection) {
         if (playersInBox.isEmpty()) {
+            pendingNearestEntries.clear();
             return;
         }
+
+        // 清理已经离开的待处理玩家
+        Set<UUID> presentUuids = new HashSet<>();
+        for (ServerPlayerEntity p : playersInBox) {
+            presentUuids.add(p.getUuid());
+        }
+        pendingNearestEntries.retainAll(presentUuids);
+
+        // 上一次触发的玩家仍在区域内：视为已处理，等其离开后再触发
+        if (nearestTriggeredPlayer != null) {
+            if (presentUuids.contains(nearestTriggeredPlayer)) {
+                // 记录占用期间从正确方向进入的玩家，空闲后补触发
+                pendingNearestEntries.addAll(eligibleEntries);
+                return;
+            }
+            nearestTriggeredPlayer = null;
+        }
+
         // 已有活跃会话时不重复触发（忽略新玩家）
-        if (!activePlayerSessions.isEmpty()) {
+        if (hasActivePlayers()) {
+            pendingNearestEntries.addAll(eligibleEntries);
             return;
         }
 
@@ -264,7 +293,9 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         ServerPlayerEntity nearest = null;
         double minDist = Double.MAX_VALUE;
         for (ServerPlayerEntity p : playersInBox) {
-            if (filterByDirection && !eligibleEntries.contains(p.getUuid())) {
+            if (filterByDirection
+                    && !eligibleEntries.contains(p.getUuid())
+                    && !pendingNearestEntries.contains(p.getUuid())) {
                 continue;
             }
             double dist = p.getPos().distanceTo(pos.toCenterPos());
@@ -275,6 +306,7 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         }
 
         if (nearest != null) {
+            nearestTriggeredPlayer = nearest.getUuid();
             startSessionForPlayer(server, nearest);
         }
     }
@@ -336,33 +368,53 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         }
 
         UUID sessionId = DetectorScheduler.getInstance().scheduleCommands(
-                server, player, commands, pos, executeAsConsole, false);
+                server, player, commands, pos, executeAsConsole, abortOnLeave, false);
         activePlayerSessions.put(player.getUuid(), sessionId);
     }
 
     // ── 处理玩家离开 ──
     private void handlePlayerLeft(MinecraftServer server, ServerWorld world, UUID playerUuid) {
-        UUID sessionId = activePlayerSessions.remove(playerUuid);
-        if (sessionId == null) return;
+        UUID sessionId = activePlayerSessions.get(playerUuid);
 
-        if (abortOnLeave) {
-            // 取消原序列
-            DetectorScheduler.getInstance().cancelSession(sessionId);
+        if (sessionId != null && abortOnLeave) {
+            activePlayerSessions.remove(playerUuid);
+            DetectorScheduler scheduler = DetectorScheduler.getInstance();
 
-            // 兜底序列
-            if (fallbackEnabled && !fallbackCommands.isEmpty()) {
-                ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerUuid);
-                if (player != null) {
-                    DetectorScheduler.getInstance().scheduleCommands(
-                            server, player, fallbackCommands, pos, executeAsConsole, true);
+            // 只有原序列仍在执行时才算「中断」，避免序列已跑完后误触发兜底指令
+            if (scheduler.hasActiveSession(sessionId)) {
+                scheduler.cancelSession(sessionId);
+
+                // 兜底序列
+                if (fallbackEnabled && !fallbackCommands.isEmpty()) {
+                    ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerUuid);
+                    if (player != null) {
+                        UUID fallbackId = scheduler.scheduleCommands(
+                                server, player, fallbackCommands, pos, executeAsConsole, false, true);
+                        UUID previousFallback = fallbackSessions.put(playerUuid, fallbackId);
+                        if (previousFallback != null) {
+                            // 同一玩家重复离开时，取消上一轮尚未执行完的兜底序列，避免叠加
+                            scheduler.cancelSession(previousFallback);
+                        }
+                    }
                 }
             }
         }
-        // 如果不中断，让调度器继续执行
+        // abortOnLeave=false 时保留会话记录，交给冲突策略判断；
+        // 序列执行完后由 pruneFinishedSessions() 自动清理
 
         if (occupyPlayerUuid != null && occupyPlayerUuid.equals(playerUuid)) {
             occupyPlayerUuid = null;
         }
+        if (nearestTriggeredPlayer != null && nearestTriggeredPlayer.equals(playerUuid)) {
+            nearestTriggeredPlayer = null;
+        }
+    }
+
+    // ── 清理已执行完的会话 ──
+    private void pruneFinishedSessions() {
+        DetectorScheduler scheduler = DetectorScheduler.getInstance();
+        activePlayerSessions.values().removeIf(sessionId -> !scheduler.hasActiveSession(sessionId));
+        fallbackSessions.values().removeIf(sessionId -> !scheduler.hasActiveSession(sessionId));
     }
 
     // ── 取消所有会话 ──
@@ -371,8 +423,14 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         for (UUID sessionId : activePlayerSessions.values()) {
             scheduler.cancelSession(sessionId);
         }
+        for (UUID sessionId : fallbackSessions.values()) {
+            scheduler.cancelSession(sessionId);
+        }
         activePlayerSessions.clear();
+        fallbackSessions.clear();
         occupyPlayerUuid = null;
+        nearestTriggeredPlayer = null;
+        pendingNearestEntries.clear();
         playersInRange.clear();
     }
 
@@ -453,14 +511,17 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         pulseRemainingTicks = nbt.getInt("PulseRemaining");
         // 重置会话状态（重启后安全清理）
         activePlayerSessions.clear();
+        fallbackSessions.clear();
         occupyPlayerUuid = null;
+        nearestTriggeredPlayer = null;
+        pendingNearestEntries.clear();
         playersInRange.clear();
         lastPlayerPositions.clear();
         tickCounter = 0;
     }
 
     public void readConfigNbt(NbtCompound nbt) {
-        detectionMode = nbt.getInt("DetectionMode");
+        detectionMode = clampInt(nbt.getInt("DetectionMode"), MODE_SINGLE_POINT, MODE_AABB);
         // 旧存档没有 CoordsExact 标记，其区域盒子为 [min, max + 1]
         boolean legacy = !nbt.contains("CoordsExact");
 
@@ -498,18 +559,23 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
             if (Math.abs(p2z - p1z) < 1.0e-6) p2z = p1z + 1.0;
         }
 
-        detectionIntervalTicks = Math.max(1, nbt.getInt("DetectionInterval"));
-        matchMode = nbt.getInt("MatchMode");
-        entryDirection = Math.max(0, Math.min(DIRECTION_COUNT - 1, nbt.getInt("EntryDirection")));
+        detectionIntervalTicks = clampInt(nbt.getInt("DetectionInterval"), 1, 12000);
+        matchMode = clampInt(nbt.getInt("MatchMode"), MATCH_NEAREST, MATCH_FIRST_COME);
+        entryDirection = clampInt(nbt.getInt("EntryDirection"), 0, DIRECTION_COUNT - 1);
         commands = CommandEntry.readList(nbt, "Commands");
         abortOnLeave = nbt.getBoolean("AbortOnLeave");
         fallbackEnabled = nbt.getBoolean("FallbackEnabled");
         fallbackCommands = CommandEntry.readList(nbt, "FallbackCommands");
-        conflictStrategy = nbt.getInt("ConflictStrategy");
+        conflictStrategy = clampInt(nbt.getInt("ConflictStrategy"), CONFLICT_RESET, CONFLICT_IGNORE);
         executeAsConsole = nbt.getBoolean("ExecuteAsConsole");
-        redstoneMode = nbt.getInt("RedstoneMode");
-        pulseDuration = Math.max(1, nbt.getInt("PulseDuration"));
-        redstoneStrength = Math.max(1, Math.min(15, nbt.getInt("RedstoneStrength")));
+        redstoneMode = clampInt(nbt.getInt("RedstoneMode"), REDSTONE_CONTINUOUS, REDSTONE_PULSE);
+        pulseDuration = clampInt(nbt.getInt("PulseDuration"), 1, 1200);
+        redstoneStrength = clampInt(nbt.getInt("RedstoneStrength"), 1, 15);
+    }
+
+    /** 枚举/数值字段收敛到合法区间，防止手工编辑 NBT 写入非法值 */
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     /** 水平坐标收敛到世界边界；非有限值归零 */

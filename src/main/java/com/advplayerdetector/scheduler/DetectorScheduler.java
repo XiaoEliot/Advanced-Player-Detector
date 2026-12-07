@@ -23,12 +23,18 @@ public class DetectorScheduler {
         return INSTANCE;
     }
 
+    /**
+     * 「以控制台身份」执行时授予的权限等级。
+     * 配置 GUI 只要求 OP 等级 2，若控制台以等级 4 执行，OP 2 玩家就能借配置界面
+     * 执行 op / ban / whitelist 等高权限命令。这里固定为 2（游戏管理员），
+     * 常规玩法命令可用，同时堵住提权路径。
+     */
+    public static final int CONSOLE_PERMISSION_LEVEL = 2;
+
     // ── 调度任务（线程安全） ──
     private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<>();
     // ── 会话查询：sessionId -> tasks（线程安全） ──
     private final Map<UUID, List<ScheduledTask>> sessionTasks = new ConcurrentHashMap<>();
-    // ── 断连玩家追踪（线程安全） ──
-    private final Set<UUID> disconnectedPlayers = ConcurrentHashMap.newKeySet();
 
     private DetectorScheduler() {}
 
@@ -41,7 +47,7 @@ public class DetectorScheduler {
      */
     public UUID scheduleCommands(MinecraftServer server, ServerPlayerEntity player,
                                   List<CommandEntry> commands, BlockPos detectorPos,
-                                  boolean executeAsConsole, boolean isFallback) {
+                                  boolean executeAsConsole, boolean abortOnLeave, boolean isFallback) {
         UUID sessionId = UUID.randomUUID();
         List<ScheduledTask> sessionList = new CopyOnWriteArrayList<>();
 
@@ -55,6 +61,7 @@ public class DetectorScheduler {
                     player.getUuid(),
                     detectorPos,
                     executeAsConsole,
+                    abortOnLeave,
                     isFallback
             );
             tasks.add(task);
@@ -84,10 +91,25 @@ public class DetectorScheduler {
     }
 
     /**
-     * 玩家断连时通知
+     * 玩家断连时通知：取消该玩家「离开即中断」的会话。
+     *
+     * <p>检测器方块实体在区块卸载时不会再 tick，仅靠它无法在断线时取消已排队的指令；
+     * 这里由全局调度器兜底。{@code abortOnLeave == false} 的会话（以及兜底指令）
+     * 会继续执行，保留「离开后仍执行」的语义。
      */
     public void onPlayerDisconnect(UUID playerUuid) {
-        disconnectedPlayers.add(playerUuid);
+        List<UUID> sessionsToCancel = new ArrayList<>();
+        for (Map.Entry<UUID, List<ScheduledTask>> entry : sessionTasks.entrySet()) {
+            List<ScheduledTask> sessionList = entry.getValue();
+            if (sessionList.isEmpty()) continue;
+            ScheduledTask first = sessionList.get(0);
+            if (first.abortOnLeave && first.targetPlayerUuid.equals(playerUuid)) {
+                sessionsToCancel.add(entry.getKey());
+            }
+        }
+        for (UUID sessionId : sessionsToCancel) {
+            cancelSession(sessionId);
+        }
     }
 
     // ═══════════════════════════════════════════════
@@ -95,11 +117,6 @@ public class DetectorScheduler {
     // ═══════════════════════════════════════════════
 
     public void tick(MinecraftServer server) {
-        // 处理断连玩家标记（延迟清除，让中断逻辑有时间响应）
-        if (!disconnectedPlayers.isEmpty()) {
-            disconnectedPlayers.clear();
-        }
-
         // 收集需要移除的任务（CopyOnWriteArrayList 不支持 Iterator.remove）
         List<ScheduledTask> toRemove = new ArrayList<>();
 
@@ -145,7 +162,7 @@ public class DetectorScheduler {
                 // 以控制台身份执行（静默模式，不广播到聊天栏）
                 // 设置命令源位置为玩家位置，使 @p 等选择器能正常工作
                 ServerCommandSource source = server.getCommandSource()
-                        .withLevel(4)
+                        .withLevel(CONSOLE_PERMISSION_LEVEL)
                         .withSilent();
 
                 // 如果玩家在线，将命令源位置设为玩家位置
@@ -162,7 +179,7 @@ public class DetectorScheduler {
                 }
             }
         } catch (Exception e) {
-            AdvPlayerDetectorMod.LOGGER.warn("Failed to execute scheduled command '{}': {}", command, e.getMessage());
+            AdvPlayerDetectorMod.LOGGER.warn("Failed to execute scheduled command '{}'", command, e);
         }
     }
 
@@ -177,16 +194,19 @@ public class DetectorScheduler {
         final UUID targetPlayerUuid;
         final BlockPos detectorPos;
         final boolean executeAsConsole;
+        final boolean abortOnLeave;
         final boolean isFallback;
 
         ScheduledTask(UUID sessionId, String command, int remainingTicks, UUID targetPlayerUuid,
-                       BlockPos detectorPos, boolean executeAsConsole, boolean isFallback) {
+                      BlockPos detectorPos, boolean executeAsConsole,
+                      boolean abortOnLeave, boolean isFallback) {
             this.sessionId = sessionId;
             this.command = command;
             this.remainingTicks = remainingTicks;
             this.targetPlayerUuid = targetPlayerUuid;
             this.detectorPos = detectorPos;
             this.executeAsConsole = executeAsConsole;
+            this.abortOnLeave = abortOnLeave;
             this.isFallback = isFallback;
         }
     }

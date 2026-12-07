@@ -1,0 +1,6 @@
+{
+    "variants": {
+        "powered=false": { "model": "adv_player_detector:block/player_detector_block" },
+        "powered=true": { "model": "adv_player_detector:block/player_detector_block_powered" }
+    }
+}

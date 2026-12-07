@@ -1,0 +1,35 @@
+{
+    "schemaVersion": 1,
+    "id": "adv_player_detector",
+    "version": "${version}",
+    "name": "Advanced Player Detector",
+    "description": "A highly customizable player detector with GUI configuration, command scheduling, and redstone output.",
+    "authors": [
+        "XiaoEliot"
+    ],
+    "contact": {
+        "homepage": "https://github.com/XiaoEliot/Advanced-Player-Detector",
+        "sources": "https://github.com/XiaoEliot/Advanced-Player-Detector"
+    },
+    "license": "MIT",
+    "icon": "assets/adv_player_detector/icon.png",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "com.advplayerdetector.AdvPlayerDetectorMod"
+        ],
+        "client": [
+            "com.advplayerdetector.AdvPlayerDetectorClient"
+        ],
+        "modmenu": [
+            "com.advplayerdetector.compat.ModMenuIntegration"
+        ]
+    },
+    "mixins": [],
+    "depends": {
+        "fabricloader": ">=0.15.0",
+        "fabric-api": "*",
+        "minecraft": "~1.20.4",
+        "java": ">=17"
+    }
+}

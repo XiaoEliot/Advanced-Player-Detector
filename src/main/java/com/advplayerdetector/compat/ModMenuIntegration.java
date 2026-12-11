@@ -1,12 +1,22 @@
 package com.advplayerdetector.compat;
 
+//? if <26.4 {
 import com.advplayerdetector.AdvPlayerDetectorMod;
+import com.advplayerdetector.platform.GuiRenderer;
+import com.advplayerdetector.platform.GuiWidgets;
+import com.advplayerdetector.platform.TextCompat;
+//? if >=1.20 {
+import com.advplayerdetector.platform.DrawContextGuiRenderer;
+import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.advplayerdetector.platform.MatrixStackGuiRenderer;
+import com.mojang.blaze3d.vertex.PoseStack;
+*///?}
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
 import com.terraformersmc.modmenu.api.ModMenuApi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * Mod Menu 集成 - 提供全局设置入口。
@@ -26,34 +36,50 @@ public class ModMenuIntegration implements ModMenuApi {
         private final Screen parent;
 
         public GlobalSettingsScreen(Screen parent) {
-            super(Text.translatable("container.advplayerdetector.player_detector"));
+            super(TextCompat.translatable("container.advplayerdetector.player_detector"));
             this.parent = parent;
         }
 
         @Override
         protected void init() {
             // 返回按钮
-            addDrawableChild(ButtonWidget.builder(Text.literal("Done"), btn -> {
-                client.setScreen(parent);
-            }).dimensions(width / 2 - 50, height - 30, 100, 20).build());
+            addRenderableWidget(GuiWidgets.button(width / 2 - 50, height - 30, 100, 20,
+                    TextCompat.literal("Done"), btn -> minecraft.setScreen(parent)));
         }
 
+        //? if >=1.20 {
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+            //? if >=1.20.2 {
             renderBackground(context, mouseX, mouseY, delta);
+            //?} else {
+            /*renderBackground(context);
+            *///?}
             super.render(context, mouseX, mouseY, delta);
+            renderText(new DrawContextGuiRenderer(context));
+        }
+        //?} else {
+        /*@Override
+        public void render(PoseStack pose, int mouseX, int mouseY, float delta) {
+            renderBackground(pose);
+            super.render(pose, mouseX, mouseY, delta);
+            renderText(new MatrixStackGuiRenderer(pose));
+        }
+        *///?}
 
+        private void renderText(GuiRenderer renderer) {
             // 标题
-            context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 15, 0xFFFFFF);
+            renderer.drawCenteredString(font, title, width / 2, 15, 0xFFFFFF);
 
             // 说明文字
-            context.drawCenteredTextWithShadow(textRenderer,
-                    Text.literal("Advanced Player Detector v1.0.0"),
+            renderer.drawCenteredString(font,
+                    TextCompat.literal("Advanced Player Detector v1.0.0"),
                     width / 2, 40, 0xAAAAAA);
 
-            context.drawCenteredTextWithShadow(textRenderer,
-                    Text.translatable("advplayerdetector.modmenu.info"),
+            renderer.drawCenteredString(font,
+                    TextCompat.translatable("advplayerdetector.modmenu.info"),
                     width / 2, 60, 0x888888);
         }
     }
 }
+//?}

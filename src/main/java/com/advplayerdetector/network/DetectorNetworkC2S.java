@@ -2,22 +2,25 @@ package com.advplayerdetector.network;
 
 import com.advplayerdetector.AdvPlayerDetectorMod;
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
+import com.advplayerdetector.platform.Id;
+import com.advplayerdetector.platform.NbtCompat;
+import com.advplayerdetector.platform.PlayerCompat;
+import com.advplayerdetector.platform.PosCompat;
+import com.advplayerdetector.platform.TextCompat;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 
 public class DetectorNetworkC2S {
 
-    public static final Identifier CONFIG_SYNC_PACKET =
-            new Identifier(AdvPlayerDetectorMod.MOD_ID, "config_sync");
+    public static final ResourceLocation CONFIG_SYNC_PACKET = Id.of("config_sync");
 
     public static void register() {
         ServerPlayNetworking.registerGlobalReceiver(CONFIG_SYNC_PACKET, (server, player, handler, buf, sender) -> {
             BlockPos pos = buf.readBlockPos();
-            NbtCompound configNbt = buf.readNbt();
+            CompoundTag configNbt = buf.readNbt();
             if (configNbt == null) {
                 AdvPlayerDetectorMod.LOGGER.warn("Received empty config payload from {}.", player.getName().getString());
                 return;
@@ -32,26 +35,26 @@ public class DetectorNetworkC2S {
         AdvPlayerDetectorMod.LOGGER.info("[Advanced Player Detector] Network packets registered.");
     }
 
-    private static void handleConfigSync(ServerPlayerEntity player, BlockPos pos, NbtCompound configNbt) {
+    private static void handleConfigSync(ServerPlayer player, BlockPos pos, CompoundTag configNbt) {
         // 权限校验
-        if (!player.hasPermissionLevel(2)) {
+        if (!player.hasPermissions(2)) {
             AdvPlayerDetectorMod.LOGGER.warn("Player {} attempted to configure detector without permission.", player.getName().getString());
             return;
         }
 
         // 验证方块实体存在
-        if (player.getWorld() == null || player.getWorld().getBlockEntity(pos) == null) {
+        if (PlayerCompat.level(player) == null || PlayerCompat.level(player).getBlockEntity(pos) == null) {
             AdvPlayerDetectorMod.LOGGER.warn("Config sync target block entity at {} does not exist.", pos);
             return;
         }
 
-        if (!(player.getWorld().getBlockEntity(pos) instanceof PlayerDetectorBlockEntity detector)) {
+        if (!(PlayerCompat.level(player).getBlockEntity(pos) instanceof PlayerDetectorBlockEntity detector)) {
             AdvPlayerDetectorMod.LOGGER.warn("Block entity at {} is not a PlayerDetectorBlockEntity.", pos);
             return;
         }
 
         // 验证玩家距离（防止远程修改）
-        double distance = player.getPos().distanceTo(pos.toCenterPos());
+        double distance = player.position().distanceTo(PosCompat.center(pos));
         if (distance > 10.0) {
             AdvPlayerDetectorMod.LOGGER.warn("Player {} is too far from detector at {} (distance: {}).",
                     player.getName().getString(), pos, distance);
@@ -73,59 +76,59 @@ public class DetectorNetworkC2S {
     /**
      * 验证配置数据的合法性，防止恶意数据
      */
-    private static void validateConfig(NbtCompound nbt) {
+    private static void validateConfig(CompoundTag nbt) {
         // 坐标范围验证（Minecraft 世界边界）；支持小数，非有限值一律归零
         String[] coordKeys = {"P1X", "P1Y", "P1Z", "P2X", "P2Y", "P2Z"};
         for (String key : coordKeys) {
-            double val = nbt.getDouble(key);
+            double val = NbtCompat.getDouble(nbt, key);
             if (!Double.isFinite(val)) {
                 val = 0.0;
             }
             nbt.putDouble(key, Math.max(-30000000.0, Math.min(30000000.0, val)));
         }
         // Y 坐标限制在世界高度范围内
-        nbt.putDouble("P1Y", Math.max(-64.0, Math.min(320.0, nbt.getDouble("P1Y"))));
-        nbt.putDouble("P2Y", Math.max(-64.0, Math.min(320.0, nbt.getDouble("P2Y"))));
+        nbt.putDouble("P1Y", Math.max(-64.0, Math.min(320.0, NbtCompat.getDouble(nbt, "P1Y"))));
+        nbt.putDouble("P2Y", Math.max(-64.0, Math.min(320.0, NbtCompat.getDouble(nbt, "P2Y"))));
 
         // 检测间隔 1-12000 ticks（最多10分钟）
-        int interval = nbt.getInt("DetectionInterval");
+        int interval = NbtCompat.getInt(nbt, "DetectionInterval");
         nbt.putInt("DetectionInterval", Math.max(1, Math.min(12000, interval)));
 
         // 红石强度 1-15
-        int strength = nbt.getInt("RedstoneStrength");
+        int strength = NbtCompat.getInt(nbt, "RedstoneStrength");
         nbt.putInt("RedstoneStrength", Math.max(1, Math.min(15, strength)));
 
         // 脉冲持续时间 1-1200 ticks（最多1分钟）
-        int pulse = nbt.getInt("PulseDuration");
+        int pulse = NbtCompat.getInt(nbt, "PulseDuration");
         nbt.putInt("PulseDuration", Math.max(1, Math.min(1200, pulse)));
 
         // 枚举值范围验证
-        nbt.putInt("MatchMode", Math.max(0, Math.min(2, nbt.getInt("MatchMode"))));
-        nbt.putInt("ConflictStrategy", Math.max(0, Math.min(2, nbt.getInt("ConflictStrategy"))));
-        nbt.putInt("DetectionMode", Math.max(0, Math.min(1, nbt.getInt("DetectionMode"))));
-        nbt.putInt("RedstoneMode", Math.max(0, Math.min(1, nbt.getInt("RedstoneMode"))));
+        nbt.putInt("MatchMode", Math.max(0, Math.min(2, NbtCompat.getInt(nbt, "MatchMode"))));
+        nbt.putInt("ConflictStrategy", Math.max(0, Math.min(2, NbtCompat.getInt(nbt, "ConflictStrategy"))));
+        nbt.putInt("DetectionMode", Math.max(0, Math.min(1, NbtCompat.getInt(nbt, "DetectionMode"))));
+        nbt.putInt("RedstoneMode", Math.max(0, Math.min(1, NbtCompat.getInt(nbt, "RedstoneMode"))));
         nbt.putInt("EntryDirection",
-                Math.max(0, Math.min(PlayerDetectorBlockEntity.DIRECTION_COUNT - 1, nbt.getInt("EntryDirection"))));
+                Math.max(0, Math.min(PlayerDetectorBlockEntity.DIRECTION_COUNT - 1, NbtCompat.getInt(nbt, "EntryDirection"))));
 
         // 指令列表验证（最多16条指令，每条最多1024字符）
         validateCommandList(nbt, "Commands");
         validateCommandList(nbt, "FallbackCommands");
     }
 
-    private static void validateCommandList(NbtCompound nbt, String key) {
+    private static void validateCommandList(CompoundTag nbt, String key) {
         if (!nbt.contains(key)) return;
-        var list = nbt.getList(key, 10); // COMPOUND_TYPE = 10
+        var list = NbtCompat.getList(nbt, key); // COMPOUND_TYPE = 10
         // 限制最多16条指令
         while (list.size() > 16) {
             list.remove(list.size() - 1);
         }
         for (int i = 0; i < list.size(); i++) {
-            var cmd = list.getCompound(i);
-            String command = cmd.getString("Command");
+            var cmd = NbtCompat.getCompound(list, i);
+            String command = NbtCompat.getString(cmd, "Command");
             if (command.length() > 1024) {
                 cmd.putString("Command", command.substring(0, 1024));
             }
-            int delay = cmd.getInt("Delay");
+            int delay = NbtCompat.getInt(cmd, "Delay");
             cmd.putInt("Delay", Math.max(0, Math.min(12000, delay)));
         }
     }

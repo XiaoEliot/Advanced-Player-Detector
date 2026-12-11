@@ -1,13 +1,32 @@
 # Advanced Player Detector - 高级玩家检测器
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.20.4-brightgreen)](https://www.minecraft.net/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.18.2%20~%2026.4-brightgreen)](https://www.minecraft.net/)
 [![Fabric](https://img.shields.io/badge/Mod%20Loader-Fabric-dbb979)](https://fabricmc.net/)
+[![Java](https://img.shields.io/badge/Java-17%20%2F%2021%20%2F%2025-orange)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 一个功能强大的 Minecraft Fabric 模组，提供高度可定制的玩家检测器方块，支持 GUI 配置、选区杖快速选区、延迟指令调度和红石信号输出。
 
 **Mod ID:** `adv_player_detector`  
-**版本:** 1.4.1
+**版本:** 1.4.1（多版本工程：同一份源码构建 11 个 Minecraft 版本）
+
+## 支持版本
+
+| Minecraft | Fabric API | Java | 状态 |
+|---|---|---|---|
+| 1.18.2 | 0.76.0+1.18.2 | 17 | 已支持 |
+| 1.19.2 | 0.76.0+1.19.2 | 17 | 已支持 |
+| 1.19.4 | 0.87.2+1.19.4 | 17 | 已支持 |
+| 1.20.1 | 0.92.2+1.20.1 | 17 | 已支持 |
+| 1.20.4 | 0.97.0+1.20.4 | 17 | 已支持（默认激活版本） |
+| 1.20.6 | 0.100.8+1.20.6 | 21 | 已支持 |
+| 1.21.1 | 0.116.0+1.21.1 | 21 | 已支持 |
+| 1.21.4 | 0.119.4+1.21.4 | 21 | 已支持 |
+| 1.21.5 | 0.128.1+1.21.5 | 21 | 已支持 |
+| 1.21.11 | 0.140.0+1.21.11 | 21 | 已支持 |
+| 26.4 | 0.169.2+26.4 | 25 | 已支持 |
+
+> 全部 11 个版本均已构建通过；各版本的关键差异见「[多版本支持](#多版本支持)」章节。
 
 ## 功能特性
 
@@ -99,28 +118,42 @@
 - 坐标输入框支持小数输入（如 `10.5`），字符上限 13 位、宽度加大，可容纳 `-30000000.000` 这类合法极值（服务端允许 ±30000000，Y 限制 -64..320；NaN / Infinity 等非有限值由服务端归零）
 - 权限校验（需要 OP 等级 2+）
 - 兼容 LuckPerms 权限系统
-- Mod Menu 集成支持
+- Mod Menu 集成支持（26.4 除外：该版本暂无 Mod Menu 集成）
 
 ### 数据持久化
 
 - 使用 NBT 格式保存所有配置
 - 服务器重启后自动恢复设置
 - 坐标以 `putDouble` 保存（键名不变，读取时兼容旧 INT 标签）；新增 `EntryDirection`（int 0-6，进入方向）与 `CoordsExact`（boolean，坐标是否已是精确边界）字段
+- 1.21.11 / 26.4 的方块实体改用 `ValueInput` / `ValueOutput` 数据 API，写入键名与旧版 `CompoundTag` 路径完全一致，存档可平滑升级
 
 ## 安装说明
 
 ### 环境要求
 
-- Minecraft 1.20.4
-- Fabric Loader 0.15.0 或更高版本（开发与测试使用 0.15.3）
-- Fabric API 0.97.0+1.20.4
-- Java 17
+本模组按 Minecraft 版本分别构建，请下载与你的游戏版本对应的 JAR：
+
+| Minecraft | Fabric Loader | Fabric API | Java |
+|---|---|---|---|
+| 1.18.2 | 0.15.3+ | 0.76.0+1.18.2 | 17 |
+| 1.19.2 | 0.15.3+ | 0.76.0+1.19.2 | 17 |
+| 1.19.4 | 0.15.3+ | 0.87.2+1.19.4 | 17 |
+| 1.20.1 | 0.15.3+ | 0.92.2+1.20.1 | 17 |
+| 1.20.4 | 0.15.3+ | 0.97.0+1.20.4 | 17 |
+| 1.20.6 | 0.15.11+ | 0.100.8+1.20.6 | 21 |
+| 1.21.1 | 0.16.14+ | 0.116.0+1.21.1 | 21 |
+| 1.21.4 | 0.16.14+ | 0.119.4+1.21.4 | 21 |
+| 1.21.5 | 0.16.14+ | 0.128.1+1.21.5 | 21 |
+| 1.21.11 | 0.16.14+ | 0.140.0+1.21.11 | 21 |
+| 26.4 | 0.20.1+ | 0.169.2+26.4 | 25 |
+
+> 26.4 为官方未混淆版本，构建与运行均需 Java 25；其余版本按上表使用 Java 17 / 21。
 
 ### 安装步骤
 
 1. 确保已安装 [Fabric Loader](https://fabricmc.net/use/installer/)
 2. 下载 [Fabric API](https://modrinth.com/mod/fabric-api) 并放入 `mods` 文件夹
-3. 下载本模组的 JAR 文件并放入 `mods` 文件夹
+3. 下载与游戏版本匹配的本模组 JAR（文件名形如 `adv-player-detector-1.4.1+1.20.4.jar`）并放入 `mods` 文件夹
 4. 启动游戏
 
 ### 从源码构建
@@ -130,11 +163,56 @@
 git clone https://github.com/XiaoEliot/Advanced-Player-Detector.git
 cd Advanced-Player-Detector
 
-# 构建模组（Windows 请改用 .\gradlew.bat build）
+# 构建单个版本（Windows 请改用 .\gradlew.bat :1.20.4:build）
+./gradlew :1.20.4:build
+
+# 构建全部 11 个版本
 ./gradlew build
 
-# 构建产物位于 build/libs/ 目录
+# 构建产物位于 versions/<版本>/build/libs/adv-player-detector-1.4.1+<版本>.jar
 ```
+
+> 构建环境说明：
+> - Gradle 9.8.0 由 wrapper 固定，**必须用 Java 25 运行**（`JAVA_HOME=C:\Program Files\Java\jdk-25.0.2`）
+> - 编译 toolchain 由各版本 `versions/<版本>/gradle.properties` 的 `java_version` 决定：1.18–1.20.4 为 Java 17，1.20.5–1.21.11 为 Java 21，26.4 为 Java 25；Gradle 会自动定位/下载对应 JDK
+> - 版本矩阵在 `settings.gradle.kts` 注册（共 11 个版本），当前激活版本由 `stonecutter.gradle.kts` 指定（1.20.4）
+> - 1.18.2–1.21.11 走 `build-legacy.gradle.kts`（Mojang 官方映射 + `fabric-loom-remap`）；26.4 走 `build-modern.gradle.kts`（官方未混淆，`fabric-loom`，无需映射）
+> - `versions/1.20.4/gradle.properties` 仍保留 `yarn_mappings` 字段，但构建脚本统一使用 Mojang 官方映射，该字段当前未被使用
+
+## 多版本支持
+
+### 版本矩阵
+
+| Minecraft | 状态 | 关键差异 |
+|---|---|---|
+| 1.18.2 | 已支持 | `PoseStack` 渲染 + `CreativeModeTabMixin` 注入红石标签页 + 自绘 tooltip |
+| 1.19.2 | 已支持 | 同上 |
+| 1.19.4 | 已支持 | `PoseStack` 渲染，控件 tooltip 走原版 `setTooltip` |
+| 1.20.1 | 已支持 | `GuiGraphics` 渲染 |
+| 1.20.4 | 已支持 | 默认激活版本（`stonecutter.gradle.kts`） |
+| 1.20.6 | 已支持 | `CustomPayload` 网络 + `DetectorScreenData` |
+| 1.21.1 | 已支持 | 同上 |
+| 1.21.4 | 已支持 | 同上 |
+| 1.21.5 | 已支持 | 同上，NBT getter 返回 `Optional` |
+| 1.21.11 | 已支持 | `ResourceLocation` → `Identifier` 重命名 + `ValueInput`/`ValueOutput` 数据 API + `PermissionSet` |
+| 26.4 | 已支持 | `GuiGraphicsExtractor` 渲染 + `ExtendedMenuProvider`/`ExtendedMenuType` + `CreativeModeTabEvents` + `BlockSoundSets`；无 Mod Menu 集成 |
+
+### 版本差异处理
+
+- **渲染层**：1.18/1.19 使用 `PoseStack` + `GuiComponent`（`MatrixStackGuiRenderer`）；1.20–1.21.11 使用 `GuiGraphics`（`DrawContextGuiRenderer`）；26.4 使用 `GuiGraphicsExtractor`（同名 `DrawContextGuiRenderer` 覆盖实现），统一由 `GuiRenderer` 接口抽象 `fill` / `drawString` / `enableScissor` 等原语
+- **创造模式标签页**：1.18.2/1.19.2 没有 `ItemGroupEvents`，通过 `CreativeModeTabMixin` 注入原版红石标签页；1.19.3–1.21.11 使用 `ItemGroupEvents.modifyEntriesEvent`；26.4 改用 `CreativeModeTabEvents.modifyOutputEvent`
+- **悬停提示**：1.18.2/1.19.2 没有 `AbstractWidget#setTooltip`，由 GUI 自绘 tooltip（`renderCustomTooltip`）；1.19.4+ 使用 `Tooltip.create(...)`
+- **网络**：1.20.4 及更早使用 `PacketByteBuf` 通道；1.20.6–26.4 使用 `CustomPayload`（`ConfigSyncPayload`）与 `DetectorScreenData` 数据对象
+- **NBT**：1.21.5 的 getter 返回 `Optional`，由 `NbtCompat` 统一适配为 `getXxxOr` / `getListOrEmpty`；1.21.11 / 26.4 的方块实体改用 `ValueInput` / `ValueOutput`，由版本覆盖的 `NbtCodec` 承接（键名与 `CompoundTag` 路径一致）
+- **标识符**：1.21.11 / 26.4 将 `ResourceLocation` 重命名为 `Identifier`，由版本覆盖的 `Id` / `RegistryCompat` 收敛
+- **权限**：1.21.11+ 使用 `PermissionSet`（`LevelBasedPermissionSet.GAMEMASTER` / `MODERATOR`），旧版本使用 int 权限等级，由 `PermissionCompat` / `CommandSourceCompat` 收敛
+- **菜单注册**：1.20.6–1.21.11 使用 Fabric `ExtendedScreenHandlerType`；26.4 改用 Fabric menu API 的 `ExtendedMenuType` + `ExtendedMenuProvider`，界面在 `onInitializeClient` 中直接注册到 `BuiltInClientRegistries.MENU_SCREEN`（Fabric 会延迟该注册表冻结）
+- **注册表 / 坐标 / 命令 / 数学**：分别由 `RegistryCompat`、`PosCompat`、`CommandCompat`、`CommandSourceCompat`、`MathCompat` 收敛差异
+
+### 高版本适配要点
+
+- **1.21.11**：`ResourceLocation` 重命名为 `Identifier`（`Id`、`RegistryCompat` 覆盖）；方块实体数据读写改为 `ValueInput`/`ValueOutput`（`NbtCodec` 覆盖）；权限改为 `PermissionSet`（`PermissionCompat`、`CommandSourceCompat` 内条件编译）
+- **26.4**：GUI 渲染层重写为 `GuiGraphicsExtractor`（`DrawContextGuiRenderer` 覆盖，`PlayerDetectorScreen` 走 `extractRenderState`）；菜单改用 `ExtendedMenuProvider`/`ExtendedMenuType`，界面在客户端初始化时注册到 `BuiltInClientRegistries.MENU_SCREEN`；创造页改用 `CreativeModeTabEvents`；方块音效改用 `BlockSoundSets`；构建走 `build-modern.gradle.kts`（官方未混淆，无需映射）；该版本无 Mod Menu 集成
 
 ## 使用方法
 
@@ -235,36 +313,72 @@ tp %player% 0 64 0
 ### 项目结构
 
 ```
-src/main/java/com/advplayerdetector/
-├── AdvPlayerDetectorMod.java      # 模组主类
-├── AdvPlayerDetectorClient.java   # 客户端初始化
-├── CommandEntry.java              # 指令条目数据类
-├── block/
-│   ├── ModBlocks.java             # 方块注册
-│   └── PlayerDetectorBlock.java   # 检测器方块
-├── blockentity/
-│   ├── ModBlockEntities.java      # 方块实体注册
-│   └── PlayerDetectorBlockEntity.java  # 核心检测逻辑
-├── compat/
-│   └── ModMenuIntegration.java    # Mod Menu 集成
-├── item/
-│   ├── ModItems.java              # 物品注册（检测器方块物品、选区杖）
-│   └── SelectionWandItem.java     # 检测器选区杖：关联检测器 + 两点选区
-├── network/
-│   └── DetectorNetworkC2S.java    # 网络通信
-├── scheduler/
-│   └── DetectorScheduler.java     # 延迟指令调度器
-└── screen/
-    ├── ModScreenHandlers.java     # 屏幕处理器注册
-    ├── PlayerDetectorScreen.java  # GUI：固定面板 + 内容区整体滚动
-    └── PlayerDetectorScreenHandler.java  # 屏幕处理器
+.
+├── settings.gradle.kts              # Stonecutter 版本矩阵注册（1.18.2 ~ 26.4，共 11 个版本）
+├── stonecutter.gradle.kts           # 当前激活版本（1.20.4）
+├── build-legacy.gradle.kts          # 混淆版本构建脚本（≤1.21.11，fabric-loom-remap）
+├── build-modern.gradle.kts          # 26.4 未混淆版本构建脚本（fabric-loom，无需映射）
+├── gradle.properties                # 公共 Gradle 配置
+├── src/main/java/com/advplayerdetector/   # 共享源码（所有版本共用）
+│   ├── AdvPlayerDetectorMod.java          # 模组主类
+│   ├── AdvPlayerDetectorClient.java       # 客户端初始化
+│   ├── CommandEntry.java                  # 指令条目数据类
+│   ├── core/                              # 无 Minecraft 依赖的检测核心
+│   │   ├── DetectorConfig.java            # 配置模型（含 clamp 收敛）
+│   │   ├── DetectionEngine.java           # 扫描 / 匹配 / 方向过滤 / 会话
+│   │   ├── PlayerRef.java                 # 玩家抽象
+│   │   ├── WorldRef.java                  # 世界抽象
+│   │   ├── Box.java                       # AABB
+│   │   └── Vec3.java                      # 三维向量
+│   ├── platform/                          # 跨版本适配层
+│   │   ├── Id.java                        # ResourceLocation 构造
+│   │   ├── NbtCodec.java                  # 配置 NBT 编解码
+│   │   ├── NbtCompat.java                 # NBT 读取（1.21.5 Optional getter）
+│   │   ├── GuiRenderer.java               # GUI 渲染原语接口
+│   │   ├── DrawContextGuiRenderer.java    # 1.20+ GuiGraphics / 26.4 GuiGraphicsExtractor 实现
+│   │   ├── MatrixStackGuiRenderer.java    # 1.18/1.19 PoseStack 实现（版本覆盖）
+│   │   ├── GuiWidgets.java                # 按钮创建
+│   │   ├── WidgetCompat.java              # 控件坐标访问
+│   │   ├── TextCompat.java                # 文本组件构造
+│   │   ├── RegistryCompat.java            # 注册表访问
+│   │   ├── PlayerCompat.java              # 玩家世界访问
+│   │   ├── PosCompat.java                 # 方块坐标访问
+│   │   ├── CommandCompat.java             # 命令执行
+│   │   ├── CommandSourceCompat.java       # 客户端命令源
+│   │   ├── LevelCompat.java               # 方块更新
+│   │   ├── GuiInputCompat.java            # GUI 输入事件
+│   │   ├── PermissionCompat.java          # 命令源权限（1.21.11+ PermissionSet）
+│   │   ├── MathCompat.java                # 数学工具（跨版本收敛）
+│   │   └── NetworkClient.java             # 客户端网络发送
+│   ├── block/                             # 方块注册与检测器方块
+│   ├── blockentity/                       # 方块实体注册与配置持久化
+│   ├── compat/                            # Mod Menu 集成
+│   ├── item/                              # 物品注册与选区杖
+│   ├── network/                           # 网络通信
+│   ├── scheduler/                         # 延迟指令调度器
+│   └── screen/                            # GUI 与屏幕处理器
+└── versions/<版本>/                       # 版本专属覆盖与属性
+    ├── gradle.properties                  # loader / fabric-api / modmenu / java 版本
+    ├── src/main/java/...                  # 仅覆盖有差异的类
+    └── src/main/resources/...             # 仅 1.18.2 / 1.19.2 / 26.4 提供 fabric.mod.json；1.18.2 / 1.19.2 另提供 mixins 配置
 ```
+
+版本专属覆盖（`versions/<版本>/src/main/java`）当前包含：
+
+- `1.18.2`、`1.19.2`：`item/ModItems.java`（`CreativeModeTabMixin` 注入红石标签页）、`mixin/CreativeModeTabMixin.java`、`platform/MatrixStackGuiRenderer.java`，以及 `fabric.mod.json` / `adv_player_detector.mixins.json`
+- `1.19.4`：`platform/MatrixStackGuiRenderer.java`
+- `1.20.6`、`1.21.1`、`1.21.4`、`1.21.5`：`network/ConfigSyncPayload.java`、`network/DetectorNetworkC2S.java`、`platform/NetworkClient.java`、`screen/DetectorScreenData.java`、`screen/ModScreenHandlers.java`、`screen/PlayerDetectorScreenHandler.java`
+- `1.21.11`：上述 `network/` 与 `screen/` 覆盖文件，另加 `platform/Id.java`（`Identifier`）、`platform/NbtCodec.java`（`ValueInput`/`ValueOutput`）、`platform/RegistryCompat.java`
+- `26.4`：`platform/DrawContextGuiRenderer.java`（`GuiGraphicsExtractor`）、`platform/Id.java`、`platform/NbtCodec.java`、`platform/RegistryCompat.java`、`platform/NetworkClient.java`、`network/` 与 `screen/` 覆盖文件，以及 `fabric.mod.json`（无 Mod Menu 入口）
 
 ### 核心组件
 
 - **PlayerDetectorBlock** - 方块类，处理红石输出和 GUI 打开；手持选区杖右键时改为关联检测器（拦截在 `onUse`，优先于 GUI 打开）
 - **SelectionWandItem** - 选区杖物品，维护每个玩家的选区会话（仅服务端内存），负责关联检测器、依次选定 P1/P2 并写入配置；选点捕获玩家脚部精确坐标（向下取整到 0.1），零厚度轴自动补 1 格
-- **PlayerDetectorBlockEntity** - 方块实体，核心检测逻辑和配置管理；负责小数坐标检测盒构建、旧存档边界迁移与进入方向过滤
+- **PlayerDetectorBlockEntity** - 方块实体，负责配置管理与 NBT 持久化（`NbtCodec` + `NbtCompat`），检测逻辑委托 `core/DetectionEngine`；负责小数坐标检测盒构建与旧存档边界迁移；26.4 下实现 `ExtendedMenuProvider<DetectorScreenData>`
+- **core/DetectionEngine** - 无 Minecraft 依赖的检测核心：扫描玩家、匹配模式、进入方向过滤、会话生命周期与红石状态，所有版本复用同一份实现
+- **core/DetectorConfig** - 纯 Java 配置模型，所有字段的合法区间收敛集中在 `clamp()`
+- **platform/** - 跨版本适配层，隔离渲染、NBT、注册表、网络、命令与权限 API 差异
 - **DetectorScheduler** - 全局调度器，管理延迟指令执行
 - **PlayerDetectorScreen** - 客户端配置界面，三段式布局（标题栏/滚动内容区/固定底栏），内置悬停提示与区域说明；Tab 补全按 Brigadier 的 `Suggestion`/`Range` 精确替换
 - **PlayerDetectorScreenHandler** - 服务端/客户端配置同步
@@ -273,14 +387,84 @@ src/main/java/com/advplayerdetector/
 
 | 组件 | 版本 |
 |------|------|
-| Minecraft | 1.20.4 |
-| Fabric Loader | 0.15.0+（开发构建 0.15.3） |
-| Fabric API | 0.97.0+1.20.4 |
-| Fabric Loom | 1.6-SNAPSHOT |
-| Java | 17 |
-| Gradle | 8.10 |
+| Minecraft | 1.18.2 / 1.19.2 / 1.19.4 / 1.20.1 / 1.20.4 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.5 / 1.21.11 / 26.4 |
+| Fabric Loader | 0.15.3（1.18–1.20.4）/ 0.15.11（1.20.6）/ 0.16.14（1.21.1–1.21.11）/ 0.20.1（26.4） |
+| Fabric API | 见「环境要求」版本表 |
+| Fabric Loom | 1.19.7（1.18–1.21.11 用 `net.fabricmc.fabric-loom-remap`；26.4 用 `net.fabricmc.fabric-loom`） |
+| Stonecutter | 0.10.1 |
+| 映射 | Mojang 官方映射（1.18–1.21.11）；26.4 官方未混淆，无需映射 |
+| Java | 17（1.18–1.20.4）/ 21（1.20.5–1.21.11）/ 25（26.4）；Gradle 运行需 Java 25 |
+| Gradle | 9.8.0 |
 
 ## 更新日志
+
+### 2026-12-11 - 多版本扩展至 11 个版本（新增 1.21.11 与 26.4）
+
+**构建体系**
+- `settings.gradle.kts` 版本矩阵扩展为 11 个版本：1.18.2 / 1.19.2 / 1.19.4 / 1.20.1 / 1.20.4 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.5 / 1.21.11 / 26.4；`stonecutter.gradle.kts` 激活版本仍为 1.20.4
+- 1.18.2–1.21.11 走 `build-legacy.gradle.kts`（Mojang 官方映射 + `net.fabricmc.fabric-loom-remap`）；26.4 启用 `build-modern.gradle.kts`（官方未混淆，`net.fabricmc.fabric-loom`，无需映射）
+- 编译 toolchain：1.18–1.20.4 为 Java 17，1.20.5–1.21.11 为 Java 21，26.4 为 Java 25；Gradle 9.8.0 需用 Java 25 运行
+- 11 个版本全部构建通过，产物为 `versions/<版本>/build/libs/adv-player-detector-1.4.1+<版本>.jar`
+
+**后端改动**
+- 新增 `versions/1.21.11/src/main/java` 覆盖：`platform/Id.java`（`ResourceLocation` → `Identifier`）、`platform/NbtCodec.java`（方块实体改用 `ValueInput`/`ValueOutput`）、`platform/RegistryCompat.java`，以及 `network/`、`screen/` 下的 `ConfigSyncPayload` / `DetectorNetworkC2S` / `NetworkClient` / `DetectorScreenData` / `ModScreenHandlers` / `PlayerDetectorScreenHandler`
+- 新增 `versions/26.4/src/main/java` 覆盖：`platform/DrawContextGuiRenderer.java`（`GuiGraphicsExtractor`）、`platform/Id.java`、`platform/NbtCodec.java`、`platform/RegistryCompat.java`、`platform/NetworkClient.java` 与 `network/`、`screen/` 覆盖文件
+- `platform/PermissionCompat`、`platform/CommandSourceCompat` 增加 1.21.11+ 的 `PermissionSet` 分支（`LevelBasedPermissionSet.GAMEMASTER` / `MODERATOR`）
+- `blockentity/PlayerDetectorBlockEntity` 在 26.4 实现 `ExtendedMenuProvider<DetectorScreenData>`，1.20.5–1.21.11 实现 `ExtendedScreenHandlerFactory<DetectorScreenData>`
+- `item/ModItems` 在 26.4 改用 `CreativeModeTabEvents.modifyOutputEvent`；`block/PlayerDetectorBlock` 在 26.4 改用 `BlockSoundSets.METAL`
+- `compat/ModMenuIntegration` 在 26.4 整体条件编译剔除（该版本无 Mod Menu 集成）
+
+**前端改动**
+- 26.4 的 `PlayerDetectorScreen` 改走 `extractRenderState(GuiGraphicsExtractor)`，渲染原语由版本覆盖的 `DrawContextGuiRenderer` 承接
+- 26.4 的菜单类型改用 Fabric menu API 的 `ExtendedMenuType`，界面在 `onInitializeClient` 中直接注册到 `BuiltInClientRegistries.MENU_SCREEN`
+- 1.21.11 的菜单类型仍为 `ExtendedScreenHandlerType`，界面注册方式不变
+
+**数据/配置变更**
+- 无 NBT 字段变化：1.21.11 / 26.4 的 `ValueInput`/`ValueOutput` 路径与 `CompoundTag` 路径写入键名完全一致，旧存档可直接升级
+- 新增 `versions/1.21.11`、`versions/26.4` 的 `gradle.properties`（loader / fabric-api / modmenu / java 版本）
+- 1.18.2 / 1.19.2 各自提供 `fabric.mod.json` 与 `adv_player_detector.mixins.json`；26.4 仅提供 `fabric.mod.json`（不含 `modmenu` 入口，也不再需要 mixin 配置）
+- 无数据库迁移、无新增环境变量
+
+**部署与运维注意**
+- 构建命令：Windows `.\gradlew.bat :<版本>:build`，Linux/macOS `./gradlew :<版本>:build`；`.\gradlew.bat build` 构建全部 11 个版本
+- 运行 Gradle 前请确认 `JAVA_HOME` 指向 Java 25（如 `C:\Program Files\Java\jdk-25.0.2`），否则 wrapper 无法启动
+- 26.4 需 Java 25 运行游戏；1.20.5–1.21.11 需 Java 21；1.18–1.20.4 需 Java 17
+- 发布时按 Minecraft 版本分别分发 JAR，客户端与服务端保持同一版本
+
+### 2026-12-11 - 多版本支持改造（1.18.2 ~ 1.21.5）
+
+**构建体系迁移到 Stonecutter 多版本工程**
+- Gradle 升级到 9.8.0（wrapper 固定，需用 Java 25 运行）；引入 Stonecutter 0.10.1 管理版本矩阵，Fabric Loom 1.19.7（`net.fabricmc.fabric-loom-remap`），映射统一为 Mojang 官方映射
+- `settings.gradle.kts` 注册 1.18.2 / 1.19.2 / 1.19.4 / 1.20.1 / 1.20.4 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.5 九个版本，`stonecutter.gradle.kts` 激活版本为 1.20.4
+- 新增 `build-legacy.gradle.kts`（≤1.21.11 混淆版本，`fabric-loom-remap`）与 `build-modern.gradle.kts`（26.x 未混淆版本，暂未启用）
+- 每版本属性独立放在 `versions/<版本>/gradle.properties`（`loader_version` / `fabric_version` / `modmenu_version` / `java_version`）；编译 toolchain 1.18–1.20.4 为 Java 17，1.20.5+ 为 Java 21
+- 产物命名 `adv-player-detector-1.4.1+<版本>.jar`，输出到 `versions/<版本>/build/libs/`
+
+**后端改动（架构分层）**
+- 新增 `core/`：`DetectorConfig`、`DetectionEngine`、`PlayerRef`、`WorldRef`、`Box`、`Vec3`，检测逻辑与 Minecraft 类型解耦，所有版本复用同一份实现
+- 新增 `platform/` 适配层：`Id`、`NbtCodec`、`NbtCompat`、`GuiRenderer`、`DrawContextGuiRenderer`、`GuiWidgets`、`WidgetCompat`、`TextCompat`、`RegistryCompat`、`PlayerCompat`、`PosCompat`、`CommandCompat`、`CommandSourceCompat`、`LevelCompat`、`GuiInputCompat`、`PermissionCompat`、`NetworkClient`
+- `blockentity/PlayerDetectorBlockEntity` 改为委托 `DetectionEngine` 执行扫描、匹配、进入方向过滤与会话生命周期；NBT 读写统一走 `NbtCodec` + `NbtCompat`
+- 版本专属覆盖放在 `versions/<版本>/src/main/java`：1.18.2/1.19.2 的 `ModItems` + `CreativeModeTabMixin`（注入原版红石标签页）、1.18.2/1.19.2/1.19.4 的 `MatrixStackGuiRenderer`、1.20.6+ 的 `ConfigSyncPayload` / `DetectorNetworkC2S` / `NetworkClient` / `DetectorScreenData` / `ModScreenHandlers` / `PlayerDetectorScreenHandler`
+
+**前端改动（GUI 跨版本）**
+- 1.18/1.19 使用 `PoseStack` + `GuiComponent` 渲染（`MatrixStackGuiRenderer`）；1.20+ 使用 `GuiGraphics`（`DrawContextGuiRenderer`），由 `GuiRenderer` 接口统一 `fill` / `drawString` / `enableScissor` 等原语
+- 1.18.2/1.19.2 没有 `AbstractWidget#setTooltip`，改为自绘 tooltip（`renderCustomTooltip`）；1.19.4+ 使用 `Tooltip.create(...)`
+- 1.20.6/1.21.1/1.21.4/1.21.5 的 GUI 打开数据改为 `CustomPayload` + `DetectorScreenData` 数据对象，配置同步走 `ConfigSyncPayload`
+- 1.21.5 的 NBT getter 返回 `Optional`，统一由 `NbtCompat` 的 `getXxxOr` / `getListOrEmpty` 适配
+
+**数据/配置变更**
+- 无 NBT 字段变化、无数据库迁移、无新增环境变量
+- 新增构建期依赖：Stonecutter 0.10.1、Fabric Loom 1.19.7；Gradle 升级到 9.8.0
+- 新增 `versions/<版本>/gradle.properties` 版本属性文件
+
+**暂缓版本**
+- 1.21.11：`ResourceLocation` → `Identifier` 重命名 + `ValueInput`/`ValueOutput` 数据 API 变更，需先完成适配
+- 26.4：GUI 渲染层需重写为 `GuiGraphicsExtractor`，另有客户端注册与命令 API 变化，待 1.18–1.21.11 全部完成后再启用
+
+**部署与运维注意**
+- 构建命令改为按版本执行：Windows `.\gradlew.bat :1.20.4:build`，Linux/macOS `./gradlew :1.20.4:build`；产物在 `versions/<版本>/build/libs/`
+- Gradle 需用 Java 25 运行；编译 toolchain 由各版本 `java_version` 决定（17 / 21），请确保本机可定位对应 JDK
+- 发布时请按 Minecraft 版本分别分发 JAR，客户端与服务端保持同一版本
 
 ### v1.4.1 (2026-12-07)
 

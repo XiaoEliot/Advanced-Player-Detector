@@ -35,8 +35,8 @@ public class AdvPlayerDetectorMod implements ModInitializer {
 
         // 玩家断连时，通知所有相关方块实体处理中断逻辑
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            DetectorScheduler.getInstance().onPlayerDisconnect(handler.getPlayer().getUuid());
-            SelectionWandItem.clearSession(handler.getPlayer().getUuid());
+            DetectorScheduler.getInstance().onPlayerDisconnect(handler.getPlayer().getUUID());
+            SelectionWandItem.clearSession(handler.getPlayer().getUUID());
         });
 
         // 停服兜底：异常/主动停服时连接可能不经过 DISCONNECT 回调

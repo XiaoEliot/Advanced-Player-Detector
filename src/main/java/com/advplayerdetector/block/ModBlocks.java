@@ -1,15 +1,13 @@
 package com.advplayerdetector.block;
 
 import com.advplayerdetector.AdvPlayerDetectorMod;
-import net.minecraft.block.Block;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import com.advplayerdetector.platform.Id;
+import com.advplayerdetector.platform.RegistryCompat;
+import net.minecraft.world.level.block.Block;
 
 public class ModBlocks {
-    public static final Block PLAYER_DETECTOR_BLOCK = Registry.register(
-            Registries.BLOCK,
-            new Identifier(AdvPlayerDetectorMod.MOD_ID, "player_detector_block"),
+    public static final Block PLAYER_DETECTOR_BLOCK = RegistryCompat.registerBlock(
+            Id.of("player_detector_block"),
             new PlayerDetectorBlock()
     );
 

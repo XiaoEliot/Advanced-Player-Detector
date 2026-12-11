@@ -2,30 +2,49 @@ package com.advplayerdetector.screen;
 
 import com.advplayerdetector.CommandEntry;
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
-import com.advplayerdetector.network.DetectorNetworkC2S;
+import com.advplayerdetector.platform.CommandSourceCompat;
+import com.advplayerdetector.platform.GuiInputCompat;
+import com.advplayerdetector.platform.GuiWidgets;
+import com.advplayerdetector.platform.MathCompat;
+import com.advplayerdetector.platform.NbtCodec;
+import com.advplayerdetector.platform.NbtCompat;
+import com.advplayerdetector.platform.NetworkClient;
+import com.advplayerdetector.platform.TextCompat;
+import com.advplayerdetector.platform.WidgetCompat;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
-
+import com.advplayerdetector.platform.GuiRenderer;
+//? if >=1.20 {
+import com.advplayerdetector.platform.DrawContextGuiRenderer;
+//?} else {
+/*import com.advplayerdetector.platform.MatrixStackGuiRenderer;
+*///?}
+import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import net.minecraft.client.gui.GuiGraphicsExtractor;
+*///?} else if >=1.20 {
+import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+*///?}
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+//? if >=1.19.4 {
+import net.minecraft.client.gui.components.Tooltip;
+//?}
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.player.Inventory;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -49,7 +68,7 @@ import java.util.concurrent.CompletableFuture;
  * X 为「面板相对坐标」，Y 为「内容相对坐标」，绘制时统一经
  * {@link #absX(int)} / {@link #absY(int)} 转换。
  */
-public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHandler> {
+public class PlayerDetectorScreen extends AbstractContainerScreen<PlayerDetectorScreenHandler> {
 
     // ═══════════════════════════════════════════════
     // 颜色
@@ -133,18 +152,21 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     private final List<Fill> fills = new ArrayList<>();
     private final List<Label> labels = new ArrayList<>();
     private final List<ScrollItem> scrollItems = new ArrayList<>();
-    private final List<ClickableWidget> footerWidgets = new ArrayList<>();
+    private final List<AbstractWidget> footerWidgets = new ArrayList<>();
+    //? if <1.19.4 {
+    /*private final Map<AbstractWidget, Component> tooltips = new HashMap<>();
+    *///?}
 
     // ── 输入控件 ──
-    private TextFieldWidget p1xField, p1yField, p1zField;
-    private TextFieldWidget p2xField, p2yField, p2zField;
-    private TextFieldWidget intervalField;
-    private TextFieldWidget pulseDurationField;
-    private TextFieldWidget strengthField;
-    private final List<TextFieldWidget> cmdFields = new ArrayList<>();
-    private final List<TextFieldWidget> delayFields = new ArrayList<>();
-    private final List<TextFieldWidget> fbCmdFields = new ArrayList<>();
-    private final List<TextFieldWidget> fbDelayFields = new ArrayList<>();
+    private EditBox p1xField, p1yField, p1zField;
+    private EditBox p2xField, p2yField, p2zField;
+    private EditBox intervalField;
+    private EditBox pulseDurationField;
+    private EditBox strengthField;
+    private final List<EditBox> cmdFields = new ArrayList<>();
+    private final List<EditBox> delayFields = new ArrayList<>();
+    private final List<EditBox> fbCmdFields = new ArrayList<>();
+    private final List<EditBox> fbDelayFields = new ArrayList<>();
 
     // ── 「+添加」后自动滚动到新增行 ──
     /** 待显示行的索引（-1 表示无需显示） */
@@ -168,7 +190,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     private List<Suggestion> currentSuggestions = Collections.emptyList();
     private int selectedSuggestionIndex = -1;
     private int suggestionScrollOffset = 0;
-    private TextFieldWidget suggestionTarget = null;
+    private EditBox suggestionTarget = null;
     /** Brigadier 的索引基于「补全请求所用字符串」，需减去该偏移才能映射到输入框文本 */
     private int suggestionRangeOffset;
     /** 补全请求代次：rebuild / 清空后递增，用于丢弃在途的过期回包 */
@@ -176,7 +198,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
     private final PlayerDetectorScreenHandler handler;
 
-    public PlayerDetectorScreen(PlayerDetectorScreenHandler handler, PlayerInventory inventory, Text title) {
+    public PlayerDetectorScreen(PlayerDetectorScreenHandler handler, Inventory inventory, Component title) {
         super(handler, inventory, title);
         this.handler = handler;
         loadConfig(handler.getConfigData());
@@ -189,7 +211,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     @Override
     protected void init() {
         super.init();
-        clearChildren();
+        clearWidgets();
         // clearChildren() 不会清空 AbstractParentElement.focused，必须显式清除，
         // 否则重建后 getFocused() 仍指向已被丢弃的旧控件，键盘输入会被静默丢弃
         setFocused(null);
@@ -198,6 +220,9 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         labels.clear();
         scrollItems.clear();
         footerWidgets.clear();
+        //? if <1.19.4 {
+        /*tooltips.clear();
+        *///?}
         cmdFields.clear();
         delayFields.clear();
         fbCmdFields.clear();
@@ -215,24 +240,37 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         init();
     }
 
+    //? if >=1.21.11 {
+    /*@Override
+    public void resize(int width, int height) {
+        // resize 会用模型重建全部控件：先提交当前输入，避免刚输入的内容被旧值覆盖
+        commitWidgets();
+        // 旧输入框即将被移除，清掉补全状态，避免列表继续绑定到已失效的控件
+        clearSuggestions();
+        super.resize(width, height);
+    }
+    *///?} else {
     @Override
-    public void resize(MinecraftClient client, int width, int height) {
+    public void resize(Minecraft client, int width, int height) {
         // resize 会用模型重建全部控件：先提交当前输入，避免刚输入的内容被旧值覆盖
         commitWidgets();
         // 旧输入框即将被移除，清掉补全状态，避免列表继续绑定到已失效的控件
         clearSuggestions();
         super.resize(client, width, height);
     }
+    //?}
 
     private void computeGeometry() {
         int availH = this.height - 12;
         panelW = Math.min(this.width - 16, PANEL_MAX_W);
-        panelH = MathHelper.clamp(availH, Math.min(PANEL_MIN_H, availH), PANEL_MAX_H);
+        panelH = MathCompat.clamp(availH, Math.min(PANEL_MIN_H, availH), PANEL_MAX_H);
 
-        this.backgroundWidth = panelW;
-        this.backgroundHeight = panelH;
-        this.x = (this.width - panelW) / 2;
-        this.y = Math.max(2, (this.height - panelH) / 2);
+        //? if <26.4 {
+        this.imageWidth = panelW;
+        this.imageHeight = panelH;
+        //?}
+        this.leftPos = (this.width - panelW) / 2;
+        this.topPos = Math.max(2, (this.height - panelH) / 2);
 
         vpTop = TITLE_H + 1;
         vpBottom = panelH - FOOTER_H;
@@ -249,12 +287,12 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
     /** 面板相对 X → 屏幕绝对 X */
     private int absX(int panelX) {
-        return this.x + panelX;
+        return this.leftPos + panelX;
     }
 
     /** 内容相对 Y → 屏幕绝对 Y */
     private int absY(int contentY) {
-        return this.y + contentTop + contentY - scrollOffset;
+        return this.topPos + contentTop + contentY - scrollOffset;
     }
 
     private int viewportH() {
@@ -275,7 +313,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
         buildDetectionSection();
         buildMatchSection();
-        buildCommandBlock(Text.translatable("advplayerdetector.gui.commands"), commands, false);
+        buildCommandBlock(TextCompat.translatable("advplayerdetector.gui.commands"), commands, false);
         buildInterruptSection();
         buildExecuteSection();
 
@@ -284,32 +322,32 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
     // ── 检测设置 ──
     private void buildDetectionSection() {
-        addSectionHeader(Text.translatable("advplayerdetector.gui.detection_settings"));
+        addSectionHeader(TextCompat.translatable("advplayerdetector.gui.detection_settings"));
         addHint("advplayerdetector.gui.detection_settings.hint");
 
         int rowY = cursor;
-        addLabel(Text.translatable("advplayerdetector.gui.mode"), left(), rowY + 4, LABEL_COLOR);
-        ButtonWidget modeBtn = ButtonWidget.builder(getDetectionModeText(), btn -> {
+        addLabel(TextCompat.translatable("advplayerdetector.gui.mode"), left(), rowY + 4, LABEL_COLOR);
+        Button modeBtn = GuiWidgets.button(absX(left() + 34), absY(rowY), GBtn, CTRL_H, getDetectionModeText(), btn -> {
             commitWidgets();
             detectionMode = (detectionMode + 1) % 2;
             rebuild();
-        }).dimensions(absX(left() + 34), absY(rowY), GBtn, CTRL_H).build();
+        });
         addScrolling(tip(modeBtn, "advplayerdetector.gui.mode.tip"), rowY);
 
         int intervalX = right() - INTERVAL_FIELD_W;
-        addLabelRight(Text.translatable("advplayerdetector.gui.interval"), intervalX - 4, rowY + 4, LABEL_COLOR);
+        addLabelRight(TextCompat.translatable("advplayerdetector.gui.interval"), intervalX - 4, rowY + 4, LABEL_COLOR);
 
-        intervalField = new TextFieldWidget(textRenderer, absX(intervalX), absY(rowY),
-                INTERVAL_FIELD_W, CTRL_H, Text.literal(""));
+        intervalField = new EditBox(font, absX(intervalX), absY(rowY),
+                INTERVAL_FIELD_W, CTRL_H, TextCompat.literal(""));
         intervalField.setMaxLength(6);
-        intervalField.setText(String.valueOf(interval));
+        intervalField.setValue(String.valueOf(interval));
         addScrolling(tip(intervalField, "advplayerdetector.gui.interval.tip"), rowY);
         cursor += ROW_STEP;
 
         // P1 必填；P2 仅在「区域」模式下出现
-        addCoordRow(Text.translatable("advplayerdetector.gui.p1"), true);
+        addCoordRow(TextCompat.translatable("advplayerdetector.gui.p1"), true);
         if (detectionMode == 1) {
-            addCoordRow(Text.translatable("advplayerdetector.gui.p2"), false);
+            addCoordRow(TextCompat.translatable("advplayerdetector.gui.p2"), false);
         } else {
             p2xField = null;
             p2yField = null;
@@ -319,19 +357,19 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     }
 
     /** 生成一行「P1/P2 标签 + X/Y/Z 轴标题 + 三个坐标输入框」 */
-    private void addCoordRow(Text label, boolean primary) {
+    private void addCoordRow(Component label, boolean primary) {
         int headerY = cursor;
         int fieldY = cursor + HINT_LINE_H;
         int x0 = left() + 22;
 
         addLabel(label, left(), fieldY + 4, LABEL_COLOR);
-        addLabel(Text.literal("X"), x0 + 2, headerY, AXIS_COLOR);
-        addLabel(Text.literal("Y"), x0 + COORD_FIELD_W + 6, headerY, AXIS_COLOR);
-        addLabel(Text.literal("Z"), x0 + (COORD_FIELD_W + 4) * 2 + 2, headerY, AXIS_COLOR);
+        addLabel(TextCompat.literal("X"), x0 + 2, headerY, AXIS_COLOR);
+        addLabel(TextCompat.literal("Y"), x0 + COORD_FIELD_W + 6, headerY, AXIS_COLOR);
+        addLabel(TextCompat.literal("Z"), x0 + (COORD_FIELD_W + 4) * 2 + 2, headerY, AXIS_COLOR);
 
-        TextFieldWidget fx = createCoordField(x0, fieldY, primary ? p1x : p2x);
-        TextFieldWidget fy = createCoordField(x0 + COORD_FIELD_W + 4, fieldY, primary ? p1y : p2y);
-        TextFieldWidget fz = createCoordField(x0 + (COORD_FIELD_W + 4) * 2, fieldY, primary ? p1z : p2z);
+        EditBox fx = createCoordField(x0, fieldY, primary ? p1x : p2x);
+        EditBox fy = createCoordField(x0 + COORD_FIELD_W + 4, fieldY, primary ? p1y : p2y);
+        EditBox fz = createCoordField(x0 + (COORD_FIELD_W + 4) * 2, fieldY, primary ? p1z : p2z);
         String tipKey = primary ? "advplayerdetector.gui.coord.p1.tip" : "advplayerdetector.gui.coord.p2.tip";
         addScrolling(tip(fx, tipKey), fieldY);
         addScrolling(tip(fy, tipKey), fieldY);
@@ -355,30 +393,30 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         cursor += 6;
 
         int rowY = cursor;
-        addLabel(Text.translatable("advplayerdetector.gui.match"), left(), rowY + 4, LABEL_COLOR);
-        ButtonWidget matchBtn = ButtonWidget.builder(getMatchModeText(), btn -> {
+        addLabel(TextCompat.translatable("advplayerdetector.gui.match"), left(), rowY + 4, LABEL_COLOR);
+        Button matchBtn = GuiWidgets.button(absX(left() + 34), absY(rowY), GBtn, CTRL_H, getMatchModeText(), btn -> {
             matchMode = (matchMode + 1) % 3;
             btn.setMessage(getMatchModeText());
-        }).dimensions(absX(left() + 34), absY(rowY), GBtn, CTRL_H).build();
+        });
         addScrolling(tip(matchBtn, "advplayerdetector.gui.match.tip"), rowY);
 
         int conflictX = right() - GBtn;
-        addLabelRight(Text.translatable("advplayerdetector.gui.conflict"), conflictX - 4, rowY + 4, LABEL_COLOR);
-        ButtonWidget conflictBtn = ButtonWidget.builder(getConflictText(), btn -> {
+        addLabelRight(TextCompat.translatable("advplayerdetector.gui.conflict"), conflictX - 4, rowY + 4, LABEL_COLOR);
+        Button conflictBtn = GuiWidgets.button(absX(conflictX), absY(rowY), GBtn, CTRL_H, getConflictText(), btn -> {
             conflictStrategy = (conflictStrategy + 1) % 3;
             btn.setMessage(getConflictText());
-        }).dimensions(absX(conflictX), absY(rowY), GBtn, CTRL_H).build();
+        });
         addScrolling(tip(conflictBtn, "advplayerdetector.gui.conflict.tip"), rowY);
 
         cursor += ROW_STEP;
 
         // 进入方向：仅当玩家朝该方向进入检测范围时才触发
         int dirY = cursor;
-        addLabel(Text.translatable("advplayerdetector.gui.entry_direction"), left(), dirY + 4, LABEL_COLOR);
-        ButtonWidget dirBtn = ButtonWidget.builder(getEntryDirectionText(), btn -> {
+        addLabel(TextCompat.translatable("advplayerdetector.gui.entry_direction"), left(), dirY + 4, LABEL_COLOR);
+        Button dirBtn = GuiWidgets.button(absX(left() + 52), absY(dirY), 76, CTRL_H, getEntryDirectionText(), btn -> {
             entryDirection = (entryDirection + 1) % PlayerDetectorBlockEntity.DIRECTION_COUNT;
             btn.setMessage(getEntryDirectionText());
-        }).dimensions(absX(left() + 52), absY(dirY), 76, CTRL_H).build();
+        });
         addScrolling(tip(dirBtn, "advplayerdetector.gui.entry_direction.tip"), dirY);
         cursor += ROW_STEP;
 
@@ -394,14 +432,15 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
      * @param entries  数据源
      * @param fallback 是否为兜底指令列表
      */
-    private void buildCommandBlock(Text title, List<CommandEntry> entries, boolean fallback) {
+    private void buildCommandBlock(Component title, List<CommandEntry> entries, boolean fallback) {
         addSeparator();
         cursor += 6;
         addSectionHeader(title);
 
         int addY = cursor - SECTION_H - 6 + 1;
         boolean canAdd = entries.size() < MAX_COMMANDS_PER_LIST;
-        ButtonWidget addBtn = ButtonWidget.builder(Text.translatable("advplayerdetector.gui.add"), btn -> {
+        Button addBtn = GuiWidgets.button(absX(right() - ADD_BTN_W), absY(addY), ADD_BTN_W, ADD_BTN_H,
+                TextCompat.translatable("advplayerdetector.gui.add"), btn -> {
             if (entries.size() >= MAX_COMMANDS_PER_LIST) {
                 return;
             }
@@ -410,13 +449,13 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
             pendingRevealRow = entries.size() - 1;
             pendingRevealFallback = fallback;
             rebuild();
-        }).dimensions(absX(right() - ADD_BTN_W), absY(addY), ADD_BTN_W, ADD_BTN_H).build();
+        });
         addBtn.active = canAdd;
         addScrolling(tip(addBtn, canAdd ? "advplayerdetector.gui.add.tip" : "advplayerdetector.gui.add.limit"), addY);
 
         // 条数计数放在节标题行，让条数上限对用户可见
         String counter = entries.size() + " / " + MAX_COMMANDS_PER_LIST;
-        addLabelRight(Text.literal(counter), right() - ADD_BTN_W - 6, addY + 4, LABEL_COLOR);
+        addLabelRight(TextCompat.literal(counter), right() - ADD_BTN_W - 6, addY + 4, LABEL_COLOR);
 
         addHint(fallback ? "advplayerdetector.gui.fallback_cmds.hint" : "advplayerdetector.gui.commands.hint");
 
@@ -435,10 +474,10 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     /** 构建单条指令行：序号 | 指令输入框 | %P | 延迟 | s→t | ▲ | ▼ | ✕ */
     private void buildCommandRow(int index, CommandEntry entry, int rowY, boolean fallback,
             List<CommandEntry> list) {
-        List<TextFieldWidget> cmdList = fallback ? fbCmdFields : cmdFields;
-        List<TextFieldWidget> delayList = fallback ? fbDelayFields : delayFields;
+        List<EditBox> cmdList = fallback ? fbCmdFields : cmdFields;
+        List<EditBox> delayList = fallback ? fbDelayFields : delayFields;
 
-        addLabel(Text.literal(String.valueOf(index + 1)), left(), rowY + 4, LABEL_COLOR);
+        addLabel(TextCompat.literal(String.valueOf(index + 1)), left(), rowY + 4, LABEL_COLOR);
 
         int delX = right() - 16;
         int downX = delX - 18;
@@ -449,69 +488,73 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         int cmdX = left() + 22;
         int cmdW = Math.max(48, pX - 4 - cmdX);
 
-        TextFieldWidget cmdField = new TextFieldWidget(textRenderer, absX(cmdX), absY(rowY),
-                cmdW, CTRL_H, Text.translatable("advplayerdetector.gui.cmd_hint"));
+        EditBox cmdField = new EditBox(font, absX(cmdX), absY(rowY),
+                cmdW, CTRL_H, TextCompat.translatable("advplayerdetector.gui.cmd_hint"));
         cmdField.setMaxLength(1024);
-        cmdField.setText(entry.command());
-        cmdField.setPlaceholder(Text.translatable("advplayerdetector.gui.cmd_hint"));
-        cmdField.setChangedListener(s -> clearSuggestions());
+        cmdField.setValue(entry.command());
+        WidgetCompat.setHint(cmdField, TextCompat.translatable("advplayerdetector.gui.cmd_hint"));
+        cmdField.setResponder(s -> clearSuggestions());
         addScrolling(tip(cmdField, "advplayerdetector.gui.cmd.tip"), rowY);
         cmdList.add(cmdField);
 
-        final TextFieldWidget targetField = cmdField;
-        ButtonWidget pBtn = ButtonWidget.builder(Text.literal("%P"), btn -> {
-            String current = targetField.getText();
-            int pos = MathHelper.clamp(targetField.getCursor(), 0, current.length());
-            targetField.setText(current.substring(0, pos) + "%player%" + current.substring(pos));
-            targetField.setCursor(Math.min(pos + 8, targetField.getText().length()), false);
-        }).dimensions(absX(pX), absY(rowY), 18, CTRL_H).build();
+        final EditBox targetField = cmdField;
+        Button pBtn = GuiWidgets.button(absX(pX), absY(rowY), 18, CTRL_H, TextCompat.literal("%P"), btn -> {
+            String current = targetField.getValue();
+            int pos = MathCompat.clamp(targetField.getCursorPosition(), 0, current.length());
+            targetField.setValue(current.substring(0, pos) + "%player%" + current.substring(pos));
+            //? if >=1.20.2 {
+            targetField.moveCursorTo(Math.min(pos + 8, targetField.getValue().length()), false);
+            //?} else {
+            /*targetField.moveCursorTo(Math.min(pos + 8, targetField.getValue().length()));
+            *///?}
+        });
         addScrolling(tip(pBtn, "advplayerdetector.gui.player_placeholder.tip"), rowY);
 
-        TextFieldWidget delayField = new TextFieldWidget(textRenderer, absX(delayX), absY(rowY),
-                DELAY_FIELD_W, CTRL_H, Text.translatable("advplayerdetector.gui.delay_hint"));
+        EditBox delayField = new EditBox(font, absX(delayX), absY(rowY),
+                DELAY_FIELD_W, CTRL_H, TextCompat.translatable("advplayerdetector.gui.delay_hint"));
         delayField.setMaxLength(6);
-        delayField.setText(String.valueOf(entry.delayTicks()));
-        delayField.setPlaceholder(Text.translatable("advplayerdetector.gui.delay_hint"));
+        delayField.setValue(String.valueOf(entry.delayTicks()));
+        WidgetCompat.setHint(delayField, TextCompat.translatable("advplayerdetector.gui.delay_hint"));
         addScrolling(tip(delayField, "advplayerdetector.gui.delay.tip"), rowY);
         delayList.add(delayField);
 
-        final TextFieldWidget delayTarget = delayField;
-        ButtonWidget s2tBtn = ButtonWidget.builder(Text.literal("s\u2192t"), btn -> {
-            Integer seconds = parseIntOrNull(delayTarget.getText());
+        final EditBox delayTarget = delayField;
+        Button s2tBtn = GuiWidgets.button(absX(s2tX), absY(rowY), 22, CTRL_H, TextCompat.literal("s\u2192t"), btn -> {
+            Integer seconds = parseIntOrNull(delayTarget.getValue());
             if (seconds != null) {
                 // 与服务端校验保持一致：延迟按刻计，范围 0-12000，避免超长数值被输入框截断
                 long ticks = Math.max(0L, seconds) * 20L;
-                delayTarget.setText(String.valueOf(Math.min(ticks, MAX_DELAY_TICKS)));
+                delayTarget.setValue(String.valueOf(Math.min(ticks, MAX_DELAY_TICKS)));
             }
-        }).dimensions(absX(s2tX), absY(rowY), 22, CTRL_H).build();
+        });
         addScrolling(tip(s2tBtn, "advplayerdetector.gui.seconds.tip"), rowY);
 
         if (index > 0) {
-            ButtonWidget upBtn = ButtonWidget.builder(Text.literal("\u25B2"), btn -> {
+            Button upBtn = GuiWidgets.button(absX(upX), absY(rowY), 14, CTRL_H, TextCompat.literal("\u25B2"), btn -> {
                 commitWidgets();
                 swap(list, index, index - 1);
                 scrollOffset = Math.max(0, scrollOffset - CMD_ROW_H);
                 rebuild();
-            }).dimensions(absX(upX), absY(rowY), 14, CTRL_H).build();
+            });
             addScrolling(tip(upBtn, "advplayerdetector.gui.move_up.tip"), rowY);
         }
         if (index < list.size() - 1) {
-            ButtonWidget downBtn = ButtonWidget.builder(Text.literal("\u25BC"), btn -> {
+            Button downBtn = GuiWidgets.button(absX(downX), absY(rowY), 14, CTRL_H, TextCompat.literal("\u25BC"), btn -> {
                 commitWidgets();
                 swap(list, index, index + 1);
                 scrollOffset = Math.min(maxScroll(), scrollOffset + CMD_ROW_H);
                 rebuild();
-            }).dimensions(absX(downX), absY(rowY), 14, CTRL_H).build();
+            });
             addScrolling(tip(downBtn, "advplayerdetector.gui.move_down.tip"), rowY);
         }
 
-        ButtonWidget delBtn = ButtonWidget.builder(Text.literal("\u2715"), btn -> {
+        Button delBtn = GuiWidgets.button(absX(delX), absY(rowY), 16, CTRL_H, TextCompat.literal("\u2715"), btn -> {
             commitWidgets();
             if (index < list.size()) {
                 list.remove(index);
             }
             rebuild();
-        }).dimensions(absX(delX), absY(rowY), 16, CTRL_H).build();
+        });
         addScrolling(tip(delBtn, "advplayerdetector.gui.remove.tip"), rowY);
 
         fills.add(new Fill(CONTENT_INSET, rowY + CMD_ROW_H - 1, panelW - CONTENT_INSET * 2, 1, ROW_LINE_COLOR));
@@ -532,26 +575,26 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         cursor += 6;
 
         int rowY = cursor;
-        addLabel(Text.translatable("advplayerdetector.gui.abort"), left(), rowY + 4, LABEL_COLOR);
-        ButtonWidget abortBtn = ButtonWidget.builder(onOffText(abortOnLeave), btn -> {
+        addLabel(TextCompat.translatable("advplayerdetector.gui.abort"), left(), rowY + 4, LABEL_COLOR);
+        Button abortBtn = GuiWidgets.button(absX(left() + 52), absY(rowY), 35, CTRL_H, onOffText(abortOnLeave), btn -> {
             abortOnLeave = !abortOnLeave;
             btn.setMessage(onOffText(abortOnLeave));
-        }).dimensions(absX(left() + 52), absY(rowY), 35, CTRL_H).build();
+        });
         addScrolling(tip(abortBtn, "advplayerdetector.gui.abort.tip"), rowY);
 
         int fallbackX = right() - 75;
-        addLabelRight(Text.translatable("advplayerdetector.gui.fallback"), fallbackX - 4, rowY + 4, LABEL_COLOR);
-        ButtonWidget fallbackBtn = ButtonWidget.builder(onOffText(fallbackEnabled), btn -> {
+        addLabelRight(TextCompat.translatable("advplayerdetector.gui.fallback"), fallbackX - 4, rowY + 4, LABEL_COLOR);
+        Button fallbackBtn = GuiWidgets.button(absX(fallbackX), absY(rowY), 35, CTRL_H, onOffText(fallbackEnabled), btn -> {
             commitWidgets();
             fallbackEnabled = !fallbackEnabled;
             rebuild();
-        }).dimensions(absX(fallbackX), absY(rowY), 35, CTRL_H).build();
+        });
         addScrolling(tip(fallbackBtn, "advplayerdetector.gui.fallback.tip"), rowY);
 
         cursor += ROW_STEP;
 
         if (fallbackEnabled) {
-            buildCommandBlock(Text.translatable("advplayerdetector.gui.fallback_cmds"), fallbackCommands, true);
+            buildCommandBlock(TextCompat.translatable("advplayerdetector.gui.fallback_cmds"), fallbackCommands, true);
         }
         cursor += 2;
     }
@@ -560,48 +603,48 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     private void buildExecuteSection() {
         addSeparator();
         cursor += 6;
-        addSectionHeader(Text.translatable("advplayerdetector.gui.execute_section"));
+        addSectionHeader(TextCompat.translatable("advplayerdetector.gui.execute_section"));
         addHint("advplayerdetector.gui.execute.hint");
 
         int rowY = cursor;
-        addLabel(Text.translatable("advplayerdetector.gui.execute"), left(), rowY + 4, LABEL_COLOR);
-        ButtonWidget execBtn = ButtonWidget.builder(getExecuteText(), btn -> {
+        addLabel(TextCompat.translatable("advplayerdetector.gui.execute"), left(), rowY + 4, LABEL_COLOR);
+        Button execBtn = GuiWidgets.button(absX(left() + 52), absY(rowY), GBtn, CTRL_H, getExecuteText(), btn -> {
             executeAsConsole = !executeAsConsole;
             btn.setMessage(getExecuteText());
-        }).dimensions(absX(left() + 52), absY(rowY), GBtn, CTRL_H).build();
+        });
         addScrolling(tip(execBtn, "advplayerdetector.gui.execute.tip"), rowY);
 
         int redstoneX = right() - GBtn;
-        addLabelRight(Text.translatable("advplayerdetector.gui.redstone"), redstoneX - 4, rowY + 4, LABEL_COLOR);
-        ButtonWidget redstoneBtn = ButtonWidget.builder(getRedstoneModeText(), btn -> {
+        addLabelRight(TextCompat.translatable("advplayerdetector.gui.redstone"), redstoneX - 4, rowY + 4, LABEL_COLOR);
+        Button redstoneBtn = GuiWidgets.button(absX(redstoneX), absY(rowY), GBtn, CTRL_H, getRedstoneModeText(), btn -> {
             commitWidgets();
             redstoneMode = (redstoneMode + 1) % 2;
             rebuild();
-        }).dimensions(absX(redstoneX), absY(rowY), GBtn, CTRL_H).build();
+        });
         addScrolling(tip(redstoneBtn, "advplayerdetector.gui.redstone.tip"), rowY);
         cursor += ROW_STEP;
 
         int row2Y = cursor;
         if (redstoneMode == 1) {
             int pulseX = left() + 22;
-            pulseDurationField = new TextFieldWidget(textRenderer, absX(pulseX), absY(row2Y),
-                    PULSE_FIELD_W, CTRL_H, Text.literal(""));
+            pulseDurationField = new EditBox(font, absX(pulseX), absY(row2Y),
+                    PULSE_FIELD_W, CTRL_H, TextCompat.literal(""));
             pulseDurationField.setMaxLength(5);
-            pulseDurationField.setText(String.valueOf(pulseDuration));
+            pulseDurationField.setValue(String.valueOf(pulseDuration));
             addScrolling(tip(pulseDurationField, "advplayerdetector.gui.pulse_duration.tip"), row2Y);
             // 标签放在输入框右侧，避免与其重叠
-            addLabel(Text.translatable("advplayerdetector.gui.pulse_duration"),
+            addLabel(TextCompat.translatable("advplayerdetector.gui.pulse_duration"),
                     pulseX + PULSE_FIELD_W + 6, row2Y + 4, LABEL_COLOR);
         } else {
             pulseDurationField = null;
         }
 
         int strengthX = right() - STRENGTH_FIELD_W;
-        addLabelRight(Text.translatable("advplayerdetector.gui.strength"), strengthX - 4, row2Y + 4, LABEL_COLOR);
-        strengthField = new TextFieldWidget(textRenderer, absX(strengthX), absY(row2Y),
-                STRENGTH_FIELD_W, CTRL_H, Text.literal(""));
+        addLabelRight(TextCompat.translatable("advplayerdetector.gui.strength"), strengthX - 4, row2Y + 4, LABEL_COLOR);
+        strengthField = new EditBox(font, absX(strengthX), absY(row2Y),
+                STRENGTH_FIELD_W, CTRL_H, TextCompat.literal(""));
         strengthField.setMaxLength(2);
-        strengthField.setText(String.valueOf(redstoneStrength));
+        strengthField.setValue(String.valueOf(redstoneStrength));
         addScrolling(tip(strengthField, "advplayerdetector.gui.strength.tip"), row2Y);
         cursor += ROW_STEP;
     }
@@ -613,21 +656,22 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         int startX = (panelW - (btnW * 2 + gap)) / 2;
         int btnY = panelH - FOOTER_H + 4;
 
-        ButtonWidget saveBtn = ButtonWidget.builder(Text.translatable("advplayerdetector.gui.save"), btn -> {
+        Button saveBtn = GuiWidgets.button(absX(startX), this.topPos + btnY, btnW, 18,
+                TextCompat.translatable("advplayerdetector.gui.save"), btn -> {
             // 保存时空白坐标框按占位符语义视为 0
             commitWidgets(true);
             sendConfigToServer();
-            close();
-        }).dimensions(absX(startX), this.y + btnY, btnW, 18).build();
+            onClose();
+        });
         addFooter(saveBtn);
 
-        ButtonWidget cancelBtn = ButtonWidget.builder(Text.translatable("advplayerdetector.gui.cancel"),
-                btn -> close()).dimensions(absX(startX + btnW + gap), this.y + btnY, btnW, 18).build();
+        Button cancelBtn = GuiWidgets.button(absX(startX + btnW + gap), this.topPos + btnY, btnW, 18,
+                TextCompat.translatable("advplayerdetector.gui.cancel"), btn -> onClose());
         addFooter(cancelBtn);
     }
 
-    private void addFooter(ClickableWidget widget) {
-        addDrawableChild(widget);
+    private void addFooter(AbstractWidget widget) {
+        addRenderableWidget(widget);
         footerWidgets.add(widget);
     }
 
@@ -635,21 +679,25 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     // 构建辅助
     // ═══════════════════════════════════════════════
 
-    private <T extends ClickableWidget> T addScrolling(T widget, int contentY) {
-        addDrawableChild(widget);
+    private <T extends AbstractWidget> T addScrolling(T widget, int contentY) {
+        addRenderableWidget(widget);
         scrollItems.add(new ScrollItem(widget, contentY));
         return widget;
     }
 
     /** 为控件附加悬停提示 */
-    private <T extends ClickableWidget> T tip(T widget, String key) {
-        widget.setTooltip(Tooltip.of(Text.translatable(key)));
+    private <T extends AbstractWidget> T tip(T widget, String key) {
+        //? if >=1.19.4 {
+        widget.setTooltip(Tooltip.create(TextCompat.translatable(key)));
+        //?} else {
+        /*tooltips.put(widget, TextCompat.translatable(key));
+        *///?}
         return widget;
     }
 
-    private void addSectionHeader(Text title) {
+    private void addSectionHeader(Component title) {
         fills.add(new Fill(CONTENT_INSET - 4, cursor, panelW - (CONTENT_INSET - 4) * 2, SECTION_H, SECTION_BG));
-        labels.add(new Label(title.asOrderedText(), left() + 2, cursor + 4, SECTION_COLOR));
+        labels.add(new Label(title.getVisualOrderText(), left() + 2, cursor + 4, SECTION_COLOR));
         cursor += SECTION_H + 6;
     }
 
@@ -659,31 +707,31 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
     /** 添加一段自动换行的灰色说明文字，并推进游标 */
     private void addHint(String key) {
-        Text text = Text.translatable(key);
+        Component text = TextCompat.translatable(key);
         int maxWidth = panelW - CONTENT_INSET * 2 - 6;
-        for (OrderedText line : textRenderer.wrapLines(text, maxWidth)) {
+        for (FormattedCharSequence line : font.split(text, maxWidth)) {
             labels.add(new Label(line, left(), cursor, HINT_COLOR));
             cursor += HINT_LINE_H;
         }
         cursor += 2;
     }
 
-    private void addLabel(Text text, int x, int y, int color) {
-        labels.add(new Label(text.asOrderedText(), x, y, color));
+    private void addLabel(Component text, int x, int y, int color) {
+        labels.add(new Label(text.getVisualOrderText(), x, y, color));
     }
 
-    private void addLabelRight(Text text, int rightX, int y, int color) {
-        labels.add(new Label(text.asOrderedText(), rightX - textRenderer.getWidth(text), y, color));
+    private void addLabelRight(Component text, int rightX, int y, int color) {
+        labels.add(new Label(text.getVisualOrderText(), rightX - font.width(text), y, color));
     }
 
-    private TextFieldWidget createCoordField(int x, int contentY, double value) {
-        TextFieldWidget field = new TextFieldWidget(textRenderer, absX(x), absY(contentY),
-                COORD_FIELD_W, CTRL_H, Text.translatable("advplayerdetector.gui.coord_hint"));
+    private EditBox createCoordField(int x, int contentY, double value) {
+        EditBox field = new EditBox(font, absX(x), absY(contentY),
+                COORD_FIELD_W, CTRL_H, TextCompat.translatable("advplayerdetector.gui.coord_hint"));
         // 容纳 -30000000.000 这类合法极值（13 字符）
         field.setMaxLength(13);
         // 值为 0 时留空，由占位符提示默认值，避免每次打开都要先删掉预填的 0
-        field.setText(value == 0 ? "" : formatCoord(value));
-        field.setPlaceholder(Text.translatable("advplayerdetector.gui.coord_hint"));
+        field.setValue(value == 0 ? "" : formatCoord(value));
+        WidgetCompat.setHint(field, TextCompat.translatable("advplayerdetector.gui.coord_hint"));
         return field;
     }
 
@@ -700,19 +748,18 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
             }
             revealTargetY = Integer.MIN_VALUE;
         }
-        scrollOffset = MathHelper.clamp(scrollOffset, 0, maxScroll());
+        scrollOffset = MathCompat.clamp(scrollOffset, 0, maxScroll());
 
         for (ScrollItem item : scrollItems) {
-            ClickableWidget widget = item.widget();
+            AbstractWidget widget = item.widget();
             int panelY = contentTop + item.contentY() - scrollOffset;
-            widget.setY(absY(item.contentY()));
+            WidgetCompat.setY(widget, absY(item.contentY()));
 
             boolean onScreen = panelY + widget.getHeight() > vpTop && panelY < vpBottom;
-            widget.visible = onScreen;
+            WidgetCompat.setVisible(widget, onScreen);
 
             if (!onScreen) {
                 if (widget.isFocused()) {
-                    widget.setFocused(false);
                     setFocused(null);
                 }
                 if (widget == suggestionTarget) {
@@ -743,14 +790,14 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         if ((coord = parseCoordOrNull(p2zField, emptyCoordAsZero)) != null) p2z = clampCoordXZ(coord);
         if ((value = parseIntOrNull(intervalField)) != null) interval = Math.max(1, value);
         if ((value = parseIntOrNull(pulseDurationField)) != null) pulseDuration = Math.max(1, value);
-        if ((value = parseIntOrNull(strengthField)) != null) redstoneStrength = MathHelper.clamp(value, 1, 15);
+        if ((value = parseIntOrNull(strengthField)) != null) redstoneStrength = MathCompat.clamp(value, 1, 15);
 
         for (int i = 0; i < cmdFields.size() && i < commands.size(); i++) {
-            commands.set(i, new CommandEntry(cmdFields.get(i).getText(),
+            commands.set(i, new CommandEntry(cmdFields.get(i).getValue(),
                     delayOrKeep(parseIntOrNull(delayFields.get(i)), commands.get(i).delayTicks())));
         }
         for (int i = 0; i < fbCmdFields.size() && i < fallbackCommands.size(); i++) {
-            fallbackCommands.set(i, new CommandEntry(fbCmdFields.get(i).getText(),
+            fallbackCommands.set(i, new CommandEntry(fbCmdFields.get(i).getValue(),
                     delayOrKeep(parseIntOrNull(fbDelayFields.get(i)), fallbackCommands.get(i).delayTicks())));
         }
     }
@@ -759,8 +806,8 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         return parsed == null ? fallback : Math.max(0, parsed);
     }
 
-    private static Integer parseIntOrNull(TextFieldWidget field) {
-        return field == null ? null : parseIntOrNull(field.getText());
+    private static Integer parseIntOrNull(EditBox field) {
+        return field == null ? null : parseIntOrNull(field.getValue());
     }
 
     /**
@@ -769,11 +816,11 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
      * @param emptyAsZero 空框是否视为 0（保存时按占位符语义为 true，
      *                    其余交互为 false，避免把正在清空重填的框静默改成 0）
      */
-    private static Double parseCoordOrNull(TextFieldWidget field, boolean emptyAsZero) {
+    private static Double parseCoordOrNull(EditBox field, boolean emptyAsZero) {
         if (field == null) {
             return null;
         }
-        String text = field.getText().trim();
+        String text = field.getValue().trim();
         if (text.isEmpty()) {
             return emptyAsZero ? 0.0 : null;
         }
@@ -813,110 +860,160 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         }
     }
 
-    private void loadConfig(NbtCompound nbt) {
-        detectionMode = nbt.getInt("DetectionMode");
+    private void loadConfig(CompoundTag nbt) {
+        detectionMode = NbtCompat.getInt(nbt, "DetectionMode");
         // getDouble 兼容旧的 INT 标签，因此无需区分存档格式
-        p1x = nbt.getDouble("P1X");
-        p1y = nbt.getDouble("P1Y");
-        p1z = nbt.getDouble("P1Z");
-        p2x = nbt.getDouble("P2X");
-        p2y = nbt.getDouble("P2Y");
-        p2z = nbt.getDouble("P2Z");
-        interval = nbt.getInt("DetectionInterval");
-        matchMode = nbt.getInt("MatchMode");
-        conflictStrategy = nbt.getInt("ConflictStrategy");
+        p1x = NbtCompat.getDouble(nbt, "P1X");
+        p1y = NbtCompat.getDouble(nbt, "P1Y");
+        p1z = NbtCompat.getDouble(nbt, "P1Z");
+        p2x = NbtCompat.getDouble(nbt, "P2X");
+        p2y = NbtCompat.getDouble(nbt, "P2Y");
+        p2z = NbtCompat.getDouble(nbt, "P2Z");
+        interval = NbtCompat.getInt(nbt, "DetectionInterval");
+        matchMode = NbtCompat.getInt(nbt, "MatchMode");
+        conflictStrategy = NbtCompat.getInt(nbt, "ConflictStrategy");
         entryDirection = Math.max(0,
-                Math.min(PlayerDetectorBlockEntity.DIRECTION_COUNT - 1, nbt.getInt("EntryDirection")));
-        abortOnLeave = nbt.getBoolean("AbortOnLeave");
-        fallbackEnabled = nbt.getBoolean("FallbackEnabled");
-        executeAsConsole = nbt.getBoolean("ExecuteAsConsole");
-        redstoneMode = nbt.getInt("RedstoneMode");
-        pulseDuration = nbt.getInt("PulseDuration");
-        redstoneStrength = nbt.getInt("RedstoneStrength");
+                Math.min(PlayerDetectorBlockEntity.DIRECTION_COUNT - 1, NbtCompat.getInt(nbt, "EntryDirection")));
+        abortOnLeave = NbtCompat.getBoolean(nbt, "AbortOnLeave");
+        fallbackEnabled = NbtCompat.getBoolean(nbt, "FallbackEnabled");
+        executeAsConsole = NbtCompat.getBoolean(nbt, "ExecuteAsConsole");
+        redstoneMode = NbtCompat.getInt(nbt, "RedstoneMode");
+        pulseDuration = NbtCompat.getInt(nbt, "PulseDuration");
+        redstoneStrength = NbtCompat.getInt(nbt, "RedstoneStrength");
         commands.clear();
-        commands.addAll(CommandEntry.readList(nbt, "Commands"));
+        commands.addAll(NbtCodec.readCommandList(nbt, "Commands"));
         fallbackCommands.clear();
-        fallbackCommands.addAll(CommandEntry.readList(nbt, "FallbackCommands"));
+        fallbackCommands.addAll(NbtCodec.readCommandList(nbt, "FallbackCommands"));
     }
 
     // ═══════════════════════════════════════════════
     // 渲染
     // ═══════════════════════════════════════════════
 
+    //? if >=1.20 && <26.4 {
     @Override
-    protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
-        int x = this.x;
-        int y = this.y;
+    protected void renderBg(GuiGraphics context, float delta, int mouseX, int mouseY) {
+        renderPanel(new DrawContextGuiRenderer(context));
+    }
+    //?} else if <1.20 {
+    /*@Override
+    protected void renderBg(PoseStack pose, float delta, int mouseX, int mouseY) {
+        renderPanel(new MatrixStackGuiRenderer(pose));
+    }
+    *///?}
 
-        context.fill(x, y, x + panelW, y + panelH, PANEL_BG);
+    private void renderPanel(GuiRenderer renderer) {
+        int x = this.leftPos;
+        int y = this.topPos;
 
-        context.fill(x, y, x + panelW, y + 1, BORDER_COLOR);
-        context.fill(x, y + panelH - 1, x + panelW, y + panelH, BORDER_COLOR);
-        context.fill(x, y, x + 1, y + panelH, BORDER_COLOR);
-        context.fill(x + panelW - 1, y, x + panelW, y + panelH, BORDER_COLOR);
+        renderer.fill(x, y, x + panelW, y + panelH, PANEL_BG);
 
-        context.fill(x + 1, y + 1, x + panelW - 1, y + TITLE_H, BAR_BG);
-        context.fill(x + 1, y + vpBottom, x + panelW - 1, y + panelH - 1, BAR_BG);
-        context.drawText(textRenderer, Text.translatable("container.advplayerdetector.player_detector"),
+        renderer.fill(x, y, x + panelW, y + 1, BORDER_COLOR);
+        renderer.fill(x, y + panelH - 1, x + panelW, y + panelH, BORDER_COLOR);
+        renderer.fill(x, y, x + 1, y + panelH, BORDER_COLOR);
+        renderer.fill(x + panelW - 1, y, x + panelW, y + panelH, BORDER_COLOR);
+
+        renderer.fill(x + 1, y + 1, x + panelW - 1, y + TITLE_H, BAR_BG);
+        renderer.fill(x + 1, y + vpBottom, x + panelW - 1, y + panelH - 1, BAR_BG);
+        renderer.drawString(font, TextCompat.translatable("container.advplayerdetector.player_detector"),
                 x + 8, y + 4, 0xFFFFFF, false);
     }
 
-    @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    //? if >=26.4 {
+    /*@Override
+    public void extractRenderState(GuiGraphicsExtractor extractor) {
         // 背景 + 暗化（不裁剪、不滚动）
+        extractBackground(extractor);
+        renderPanel(new DrawContextGuiRenderer(extractor));
+        renderScreen(new DrawContextGuiRenderer(extractor),
+                (widget, mx, my, d) -> widget.extractRenderState(extractor),
+                extractor.mouseX(), extractor.mouseY(), extractor.partialTicks());
+    }
+    *///?} else if >=1.20 {
+    @Override
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        // 背景 + 暗化（不裁剪、不滚动）
+        //? if >=1.20.2 {
         renderBackground(context, mouseX, mouseY, delta);
+        //?} else {
+        /*renderBackground(context);
+        *///?}
+        renderScreen(new DrawContextGuiRenderer(context),
+                (widget, mx, my, d) -> widget.render(context, mx, my, d),
+                mouseX, mouseY, delta);
+    }
+    //?} else {
+    /*@Override
+    public void render(PoseStack pose, int mouseX, int mouseY, float delta) {
+        renderBackground(pose);
+        renderScreen(new MatrixStackGuiRenderer(pose),
+                (widget, mx, my, d) -> widget.render(pose, mx, my, d),
+                mouseX, mouseY, delta);
+    }
+    *///?}
 
+    private void renderScreen(GuiRenderer renderer, WidgetRenderer widgetRenderer,
+                              int mouseX, int mouseY, float delta) {
         // ── 内容区：裁剪到视口，随滚动偏移 ──
-        context.enableScissor(this.x, this.y + vpTop, this.x + panelW, this.y + vpBottom);
+        renderer.enableScissor(this.leftPos, this.topPos + vpTop, this.leftPos + panelW, this.topPos + vpBottom);
 
         for (Fill fill : fills) {
             int fy = absY(fill.y());
-            context.fill(absX(fill.x()), fy, absX(fill.x() + fill.w()), fy + fill.h(), fill.color());
+            renderer.fill(absX(fill.x()), fy, absX(fill.x() + fill.w()), fy + fill.h(), fill.color());
         }
         for (Label label : labels) {
-            context.drawText(textRenderer, label.text(), absX(label.x()), absY(label.y()), label.color(), false);
+            renderer.drawString(font, label.text(), absX(label.x()), absY(label.y()), label.color(), false);
         }
         // 鼠标不在视口内时传一个越界坐标，避免被裁剪的控件误触发悬停与提示
         int contentMouseY = inViewport(mouseY) ? mouseY : -100000;
-        for (Element element : this.children()) {
-            if (element instanceof ClickableWidget widget && !footerWidgets.contains(widget) && widget.visible) {
-                widget.render(context, mouseX, contentMouseY, delta);
+        for (GuiEventListener element : this.children()) {
+            if (element instanceof AbstractWidget widget && !footerWidgets.contains(widget) && WidgetCompat.isVisible(widget)) {
+                widgetRenderer.render(widget, mouseX, contentMouseY, delta);
             }
         }
 
-        context.disableScissor();
+        renderer.disableScissor();
 
         // ── 滚动条（绘制在内容之上）──
-        drawScrollbar(context);
+        drawScrollbar(renderer);
 
         // ── 底部固定按钮 ──
-        for (ClickableWidget widget : footerWidgets) {
-            widget.render(context, mouseX, mouseY, delta);
+        for (AbstractWidget widget : footerWidgets) {
+            widgetRenderer.render(widget, mouseX, mouseY, delta);
         }
 
-        renderSuggestions(context, mouseX, mouseY);
+        renderSuggestions(renderer, mouseX, mouseY);
+
+        //? if <1.19.4 {
+        /*renderCustomTooltip(renderer, mouseX, mouseY);
+        *///?}
+    }
+
+    @FunctionalInterface
+    private interface WidgetRenderer {
+        void render(AbstractWidget widget, int mouseX, int mouseY, float delta);
     }
 
     /** 滚动条滑块高度：按「可见比例」缩放，并保证最小可抓取高度 */
     private int thumbHeight(int trackH) {
         int scrollable = viewportH() + maxScroll();
-        return MathHelper.clamp(trackH * viewportH() / Math.max(1, scrollable),
+        return MathCompat.clamp(trackH * viewportH() / Math.max(1, scrollable),
                 Math.min(16, trackH), trackH);
     }
 
-    private void drawScrollbar(DrawContext context) {
+    private void drawScrollbar(GuiRenderer renderer) {
         int max = maxScroll();
         if (max <= 0) {
             return;
         }
-        int trackX = this.x + panelW - SCROLLBAR_W - 2;
-        int trackTop = this.y + vpTop;
+        int trackX = this.leftPos + panelW - SCROLLBAR_W - 2;
+        int trackTop = this.topPos + vpTop;
         int trackH = viewportH();
 
-        context.fill(trackX, trackTop, trackX + SCROLLBAR_W, trackTop + trackH, SCROLL_TRACK);
+        renderer.fill(trackX, trackTop, trackX + SCROLLBAR_W, trackTop + trackH, SCROLL_TRACK);
         int thumbH = thumbHeight(trackH);
         int thumbY = trackTop + (trackH - thumbH) * scrollOffset / max;
-        context.fill(trackX, thumbY, trackX + SCROLLBAR_W, thumbY + thumbH, SCROLL_THUMB);
+        renderer.fill(trackX, thumbY, trackX + SCROLLBAR_W, thumbY + thumbH, SCROLL_THUMB);
     }
 
     // ═══════════════════════════════════════════════
@@ -925,30 +1022,30 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
 
     /** 建议列表位置由目标输入框实时推导，滚动时自动跟随 */
     private Rect suggestionRect() {
-        if (currentSuggestions.isEmpty() || suggestionTarget == null || !suggestionTarget.visible) {
+        if (currentSuggestions.isEmpty() || suggestionTarget == null || !WidgetCompat.isVisible(suggestionTarget)) {
             return null;
         }
         int visibleRows = Math.min(currentSuggestions.size(), MAX_SUGGESTION_VISIBLE);
         int listH = visibleRows * SUGGESTION_ROW_H + 4;
-        int listX = MathHelper.clamp(suggestionTarget.getX(), 2, Math.max(2, this.width - SUGGESTION_LIST_W - 2));
-        int listY = suggestionTarget.getY() + suggestionTarget.getHeight() + 1;
+        int listX = MathCompat.clamp(WidgetCompat.getX(suggestionTarget), 2, Math.max(2, this.width - SUGGESTION_LIST_W - 2));
+        int listY = WidgetCompat.getY(suggestionTarget) + suggestionTarget.getHeight() + 1;
         if (listY + listH > this.height) {
-            listY = Math.max(2, suggestionTarget.getY() - listH - 1);
+            listY = Math.max(2, WidgetCompat.getY(suggestionTarget) - listH - 1);
         }
         return new Rect(listX, listY, SUGGESTION_LIST_W, listH);
     }
 
-    private void renderSuggestions(DrawContext context, int mouseX, int mouseY) {
+    private void renderSuggestions(GuiRenderer renderer, int mouseX, int mouseY) {
         Rect rect = suggestionRect();
         if (rect == null) {
             return;
         }
 
-        context.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + rect.h(), SUGGESTION_BG);
-        context.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + 1, BORDER_COLOR);
-        context.fill(rect.x(), rect.y(), rect.x() + 1, rect.y() + rect.h(), BORDER_COLOR);
-        context.fill(rect.x() + rect.w() - 1, rect.y(), rect.x() + rect.w(), rect.y() + rect.h(), BORDER_COLOR);
-        context.fill(rect.x(), rect.y() + rect.h() - 1, rect.x() + rect.w(), rect.y() + rect.h(), BORDER_COLOR);
+        renderer.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + rect.h(), SUGGESTION_BG);
+        renderer.fill(rect.x(), rect.y(), rect.x() + rect.w(), rect.y() + 1, BORDER_COLOR);
+        renderer.fill(rect.x(), rect.y(), rect.x() + 1, rect.y() + rect.h(), BORDER_COLOR);
+        renderer.fill(rect.x() + rect.w() - 1, rect.y(), rect.x() + rect.w(), rect.y() + rect.h(), BORDER_COLOR);
+        renderer.fill(rect.x(), rect.y() + rect.h() - 1, rect.x() + rect.w(), rect.y() + rect.h(), BORDER_COLOR);
 
         int visibleRows = Math.min(currentSuggestions.size(), MAX_SUGGESTION_VISIBLE);
         for (int i = 0; i < visibleRows; i++) {
@@ -961,23 +1058,52 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
                     && mouseY >= rowY && mouseY < rowY + SUGGESTION_ROW_H;
 
             if (hovered || index == selectedSuggestionIndex) {
-                context.fill(rect.x() + 1, rowY, rect.x() + rect.w() - 1, rowY + SUGGESTION_ROW_H, SUGGESTION_HOVER);
+                renderer.fill(rect.x() + 1, rowY, rect.x() + rect.w() - 1, rowY + SUGGESTION_ROW_H, SUGGESTION_HOVER);
             }
 
             String text = currentSuggestions.get(index).getText();
             if (text.length() > 42) {
                 text = text.substring(0, 41) + "\u2026";
             }
-            context.drawText(textRenderer, text, rect.x() + 4, rowY + 3, 0xFFCCCCCC, false);
+            renderer.drawString(font, text, rect.x() + 4, rowY + 3, 0xFFCCCCCC, false);
         }
 
         if (currentSuggestions.size() > visibleRows) {
             String indicator = (suggestionScrollOffset + 1) + "-"
                     + Math.min(suggestionScrollOffset + visibleRows, currentSuggestions.size())
                     + "/" + currentSuggestions.size();
-            context.drawText(textRenderer, indicator, rect.x() + 4, rect.y() + rect.h() - 10, 0xFF888888, false);
+            renderer.drawString(font, indicator, rect.x() + 4, rect.y() + rect.h() - 10, 0xFF888888, false);
         }
     }
+
+    //? if <1.19.4 {
+    /*private void renderCustomTooltip(GuiRenderer renderer, int mouseX, int mouseY) {
+        for (Map.Entry<AbstractWidget, Component> entry : tooltips.entrySet()) {
+            AbstractWidget widget = entry.getKey();
+            if (!widget.visible) {
+                continue;
+            }
+            if (mouseX >= WidgetCompat.getX(widget) && mouseX < WidgetCompat.getX(widget) + widget.getWidth()
+                    && mouseY >= WidgetCompat.getY(widget) && mouseY < WidgetCompat.getY(widget) + widget.getHeight()) {
+                Component text = entry.getValue();
+                int textWidth = font.width(text);
+                int boxX = mouseX + 8;
+                int boxY = mouseY - 12;
+                if (boxX + textWidth + 6 > width) {
+                    boxX = width - textWidth - 6;
+                }
+                if (boxY < 0) {
+                    boxY = mouseY + 12;
+                }
+                renderer.fill(boxX - 3, boxY - 3, boxX + textWidth + 3, boxY + 10, 0xF0100010);
+                renderer.fill(boxX - 3, boxY - 3, boxX + textWidth + 3, boxY - 2, 0xFF5000FF);
+                renderer.fill(boxX - 3, boxY + 9, boxX + textWidth + 3, boxY + 10, 0xFF28007F);
+                renderer.drawString(font, text, boxX, boxY, 0xFFFFFFFF, true);
+                break;
+            }
+        }
+    }
+    *///?}
 
     private void clearSuggestions() {
         suggestionGeneration++;
@@ -995,7 +1121,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
             suggestionScrollOffset = selectedSuggestionIndex - MAX_SUGGESTION_VISIBLE + 1;
         }
         int maxOffset = Math.max(0, currentSuggestions.size() - MAX_SUGGESTION_VISIBLE);
-        suggestionScrollOffset = MathHelper.clamp(suggestionScrollOffset, 0, maxOffset);
+        suggestionScrollOffset = MathCompat.clamp(suggestionScrollOffset, 0, maxOffset);
     }
 
     // ═══════════════════════════════════════════════
@@ -1003,28 +1129,39 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     // ═══════════════════════════════════════════════
 
     private boolean inViewport(double mouseY) {
-        return mouseY >= this.y + vpTop && mouseY < this.y + vpBottom;
+        return mouseY >= this.topPos + vpTop && mouseY < this.topPos + vpBottom;
     }
 
     private boolean onScrollbar(double mouseX, double mouseY) {
         if (maxScroll() <= 0 || !inViewport(mouseY)) {
             return false;
         }
-        int trackX = this.x + panelW - SCROLLBAR_W - 2;
+        int trackX = this.leftPos + panelW - SCROLLBAR_W - 2;
         return mouseX >= trackX - 3 && mouseX <= trackX + SCROLLBAR_W + 3;
     }
 
     private void scrollToMouse(double mouseY) {
-        int trackTop = this.y + vpTop;
+        int trackTop = this.topPos + vpTop;
         int trackH = viewportH();
         int thumbH = thumbHeight(trackH);
         double ratio = (mouseY - trackTop - thumbH / 2.0) / Math.max(1, trackH - thumbH);
-        scrollOffset = MathHelper.clamp((int) Math.round(ratio * maxScroll()), 0, maxScroll());
+        scrollOffset = MathCompat.clamp((int) Math.round(ratio * maxScroll()), 0, maxScroll());
         applyScroll();
     }
 
+    //? if >=1.21.11 {
+    /*@Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        return handleMouseClicked(event.x(), event.y(), event.button());
+    }
+    *///?} else {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        return handleMouseClicked(mouseX, mouseY, button);
+    }
+    //?}
+
+    private boolean handleMouseClicked(double mouseX, double mouseY, int button) {
         // 1) 命令补全列表优先
         Rect rect = suggestionRect();
         if (rect != null && mouseX >= rect.x() && mouseX <= rect.x() + rect.w()
@@ -1055,64 +1192,139 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         }
 
         // 4) 标题栏与底部栏：只响应固定按钮，避免命中视口外的滚动控件
-        if (mouseY < this.y + vpTop || mouseY >= this.y + vpBottom) {
-            for (ClickableWidget widget : footerWidgets) {
+        if (mouseY < this.topPos + vpTop || mouseY >= this.topPos + vpBottom) {
+            for (AbstractWidget widget : footerWidgets) {
+                //? if >=1.21.11 {
+                /*if (widget.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
+                        new net.minecraft.client.input.MouseButtonInfo(button, 0)), false)) {
+                    return true;
+                }
+                *///?} else {
                 if (widget.mouseClicked(mouseX, mouseY, button)) {
                     return true;
                 }
+                //?}
             }
             return true;
         }
 
+        //? if >=1.21.11 {
+        /*return super.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
+                new net.minecraft.client.input.MouseButtonInfo(button, 0)), false);
+        *///?} else {
         return super.mouseClicked(mouseX, mouseY, button);
+        //?}
     }
 
+    //? if >=1.21.11 {
+    /*@Override
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double deltaX, double deltaY) {
+        return handleMouseDragged(event.x(), event.y(), event.button(), deltaX, deltaY);
+    }
+    *///?} else {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        return handleMouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+    //?}
+
+    private boolean handleMouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (draggingScrollbar) {
             scrollToMouse(mouseY);
             return true;
         }
+        //? if >=1.21.11 {
+        /*return super.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
+                new net.minecraft.client.input.MouseButtonInfo(button, 0)), deltaX, deltaY);
+        *///?} else {
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        //?}
     }
 
+    //? if >=1.21.11 {
+    /*@Override
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        return handleMouseReleased(event.x(), event.y(), event.button());
+    }
+    *///?} else {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        return handleMouseReleased(mouseX, mouseY, button);
+    }
+    //?}
+
+    private boolean handleMouseReleased(double mouseX, double mouseY, int button) {
         if (draggingScrollbar) {
             draggingScrollbar = false;
             return true;
         }
+        //? if >=1.21.11 {
+        /*return super.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
+                new net.minecraft.client.input.MouseButtonInfo(button, 0)));
+        *///?} else {
         return super.mouseReleased(mouseX, mouseY, button);
+        //?}
     }
 
+    //? if >=1.20.2 {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        return handleScroll(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+    //?} else {
+    /*@Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
+        return handleScroll(mouseX, mouseY, 0.0, verticalAmount);
+    }
+    *///?}
+
+    private boolean handleScroll(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         // 命令补全列表滚动优先
         Rect rect = suggestionRect();
         if (rect != null && mouseX >= rect.x() && mouseX <= rect.x() + rect.w()
                 && mouseY >= rect.y() && mouseY < rect.y() + rect.h()) {
             int maxOffset = Math.max(0, currentSuggestions.size() - MAX_SUGGESTION_VISIBLE);
-            suggestionScrollOffset = MathHelper.clamp(
+            suggestionScrollOffset = MathCompat.clamp(
                     suggestionScrollOffset - (int) Math.signum(verticalAmount), 0, maxOffset);
             return true;
         }
 
-        if (maxScroll() > 0 && mouseX >= this.x && mouseX <= this.x + panelW && inViewport(mouseY)) {
-            scrollOffset = MathHelper.clamp(
+        if (maxScroll() > 0 && mouseX >= this.leftPos && mouseX <= this.leftPos + panelW && inViewport(mouseY)) {
+            scrollOffset = MathCompat.clamp(
                     scrollOffset - (int) Math.signum(verticalAmount) * SCROLL_STEP, 0, maxScroll());
             applyScroll();
             return true;
         }
 
+        //? if >=1.20.2 {
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        //?} else {
+        /*return super.mouseScrolled(mouseX, mouseY, verticalAmount);
+        *///?}
     }
 
     // ═══════════════════════════════════════════════
     // 按键处理 - Tab 命令补全
     // ═══════════════════════════════════════════════
 
+    //? if >=26.4 {
+    /*@Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        return handleKeyPressed(event.key(), event.keycode(), event.modifiers());
+    }
+    *///?} else if >=1.21.11 {
+    /*@Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        return handleKeyPressed(event.key(), event.scancode(), event.modifiers());
+    }
+    *///?} else {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        return handleKeyPressed(keyCode, scanCode, modifiers);
+    }
+    //?}
+
+    private boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
         if (!currentSuggestions.isEmpty() && suggestionTarget != null) {
             int size = currentSuggestions.size();
             if (keyCode == 264) { // ↓
@@ -1143,35 +1355,41 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
             clearSuggestions();
         }
 
-        TextFieldWidget focused = findFocusedCommandField();
+        EditBox focused = findFocusedCommandField();
         if (focused != null) {
-            if (focused.keyPressed(keyCode, scanCode, modifiers)) {
+            if (GuiInputCompat.keyPressed(focused, keyCode, scanCode, modifiers)) {
                 return true;
             }
             if (keyCode == 258) { // Tab → 触发补全
                 requestCommandSuggestions(focused);
                 return true;
             }
-            if (this.client != null && this.client.options.inventoryKey.matchesKey(keyCode, scanCode)) {
+            if (this.minecraft != null && GuiInputCompat.matches(this.minecraft.options.keyInventory, keyCode, scanCode)) {
                 return true;
             }
             if (keyCode == 256) {
-                close();
+                onClose();
                 return true;
             }
             return true;
         }
 
+        //? if >=26.4 {
+        /*return super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers, false));
+        *///?} else if >=1.21.11 {
+        /*return super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, modifiers));
+        *///?} else {
         return super.keyPressed(keyCode, scanCode, modifiers);
+        //?}
     }
 
-    private TextFieldWidget findFocusedCommandField() {
-        for (TextFieldWidget field : cmdFields) {
+    private EditBox findFocusedCommandField() {
+        for (EditBox field : cmdFields) {
             if (field.isFocused()) {
                 return field;
             }
         }
-        for (TextFieldWidget field : fbCmdFields) {
+        for (EditBox field : fbCmdFields) {
             if (field.isFocused()) {
                 return field;
             }
@@ -1179,12 +1397,13 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         return null;
     }
 
-    private void requestCommandSuggestions(TextFieldWidget field) {
-        String text = field.getText();
+    private void requestCommandSuggestions(EditBox field) {
+        String text = field.getValue();
         if (text.isEmpty()) {
             return;
         }
-        if (this.client == null || this.client.player == null || !this.client.player.hasPermissionLevel(2)) {
+        if (this.minecraft == null || this.minecraft.player == null
+                || !GuiInputCompat.hasPermission(this.minecraft.player, 2)) {
             return;
         }
 
@@ -1195,7 +1414,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         }
         // Brigadier 的 Range 以 commandText 为坐标系；若我们补过 "/"，映射回输入框时需减 1
         int rangeOffset = text.startsWith("/") ? 0 : 1;
-        int cursorPos = field.getCursor() + rangeOffset;
+        int cursorPos = field.getCursorPosition() + rangeOffset;
         // parse 是从 "/" 之后（下标 1）开始的；光标落在 "/" 之前时 Brigadier 会抛
         // IllegalStateException("Can't find node before cursor")，原版同样在此拦截
         if (cursorPos < 1) {
@@ -1203,20 +1422,35 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         }
         int generation = suggestionGeneration;
 
-        CompletableFuture<Suggestions> future = this.client.player.networkHandler
-                .getCommandDispatcher()
+        //? if >=26.4 {
+        /*net.minecraft.commands.SuggestionBox suggestionBox =
+                this.minecraft.player.connection.commandSuggestions();
+        CompletableFuture<Suggestions> future = suggestionBox
+                .parse(reader, this.minecraft.player.connection.getSuggestionsProvider())
+                .computeSuggestions(cursorPos);
+        *///?} else if >=1.21.11 {
+        /*CompletableFuture<Suggestions> future = this.minecraft.player.connection
+                .getCommands()
                 .getCompletionSuggestions(
-                        this.client.player.networkHandler.getCommandDispatcher().parse(
-                                reader, this.client.player.getCommandSource()),
+                        this.minecraft.player.connection.getCommands().parse(
+                                reader, this.minecraft.player.connection.getSuggestionsProvider()),
                         cursorPos);
+        *///?} else {
+        CompletableFuture<Suggestions> future = this.minecraft.player.connection
+                .getCommands()
+                .getCompletionSuggestions(
+                        this.minecraft.player.connection.getCommands().parse(
+                                reader, CommandSourceCompat.clientSource(this.minecraft.player)),
+                        cursorPos);
+        //?}
         future.thenAccept(s -> {
             if (s.getList().isEmpty()) {
                 return;
             }
             // 保留 Suggestion 对象本身，applySuggestion 需要它的 Range 才能精确替换
             List<Suggestion> suggestions = new ArrayList<>(s.getList());
-            if (this.client != null) {
-                this.client.execute(() -> {
+            if (this.minecraft != null) {
+                this.minecraft.execute(() -> {
                     // 期间发生过 rebuild / 清空，或焦点已移走，丢弃过期回包，
                     // 避免把候选列表绑定到已被移除或已失焦的输入框
                     if (generation != suggestionGeneration || !field.isFocused()) {
@@ -1238,24 +1472,28 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         }
         // 必须先存成局部变量：setText() 会触发输入框的 changedListener（clearSuggestions），
         // 从而把 suggestionTarget 置为 null，之后再解引用就会 NPE
-        TextFieldWidget target = suggestionTarget;
+        EditBox target = suggestionTarget;
         Suggestion suggestion = currentSuggestions.get(index);
-        String current = target.getText();
+        String current = target.getValue();
 
         // 使用 Brigadier 给出的替换范围，而不是自己按空格回退去找词首。
         // 自作主张的「词首到光标」替换会在补全新参数时把上一个参数一并删掉
         // （例如 setblock ~ ~ ~ stone 后再补全 destroy，会把 stone 删掉）。
-        int start = MathHelper.clamp(suggestion.getRange().getStart() - suggestionRangeOffset, 0, current.length());
-        int end = MathHelper.clamp(suggestion.getRange().getEnd() - suggestionRangeOffset, 0, current.length());
+        int start = MathCompat.clamp(suggestion.getRange().getStart() - suggestionRangeOffset, 0, current.length());
+        int end = MathCompat.clamp(suggestion.getRange().getEnd() - suggestionRangeOffset, 0, current.length());
         if (end < start) {
             end = start;
         }
 
         String suggestionText = suggestion.getText();
         String newText = current.substring(0, start) + suggestionText + current.substring(end);
-        target.setText(newText);
+        target.setValue(newText);
         // setText 可能按 maxLength 截断，光标需按实际文本长度收尾
-        target.setCursor(Math.min(start + suggestionText.length(), target.getText().length()), false);
+        //? if >=1.20.2 {
+        target.moveCursorTo(Math.min(start + suggestionText.length(), target.getValue().length()), false);
+        //?} else {
+        /*target.moveCursorTo(Math.min(start + suggestionText.length(), target.getValue().length()));
+        *///?}
         clearSuggestions();
     }
 
@@ -1264,7 +1502,7 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     // ═══════════════════════════════════════════════
 
     private void sendConfigToServer() {
-        NbtCompound nbt = new NbtCompound();
+        CompoundTag nbt = new CompoundTag();
         nbt.putInt("DetectionMode", detectionMode);
         nbt.putDouble("P1X", p1x);
         nbt.putDouble("P1Y", p1y);
@@ -1277,73 +1515,70 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
         nbt.putInt("DetectionInterval", Math.max(1, interval));
         nbt.putInt("MatchMode", matchMode);
         nbt.putInt("EntryDirection", entryDirection);
-        CommandEntry.writeList(nbt, "Commands", commands);
+        NbtCodec.writeCommandList(nbt, "Commands", commands);
         nbt.putBoolean("AbortOnLeave", abortOnLeave);
         nbt.putBoolean("FallbackEnabled", fallbackEnabled);
-        CommandEntry.writeList(nbt, "FallbackCommands", fallbackCommands);
+        NbtCodec.writeCommandList(nbt, "FallbackCommands", fallbackCommands);
         nbt.putInt("ConflictStrategy", conflictStrategy);
         nbt.putBoolean("ExecuteAsConsole", executeAsConsole);
         nbt.putInt("RedstoneMode", redstoneMode);
         nbt.putInt("PulseDuration", Math.max(1, pulseDuration));
-        nbt.putInt("RedstoneStrength", MathHelper.clamp(redstoneStrength, 1, 15));
+        nbt.putInt("RedstoneStrength", MathCompat.clamp(redstoneStrength, 1, 15));
 
-        PacketByteBuf buf = PacketByteBufs.create();
-        buf.writeBlockPos(handler.getBlockPos());
-        buf.writeNbt(nbt);
-        ClientPlayNetworking.send(DetectorNetworkC2S.CONFIG_SYNC_PACKET, buf);
+        NetworkClient.sendConfig(handler.getBlockPos(), nbt);
     }
 
     // ═══════════════════════════════════════════════
     // 模式文本
     // ═══════════════════════════════════════════════
 
-    private Text getDetectionModeText() {
-        return Text.translatable(
+    private Component getDetectionModeText() {
+        return TextCompat.translatable(
                 detectionMode == 0 ? "advplayerdetector.gui.mode.single" : "advplayerdetector.gui.mode.aabb");
     }
 
-    private Text getMatchModeText() {
+    private Component getMatchModeText() {
         return switch (matchMode) {
-            case 0 -> Text.translatable("advplayerdetector.gui.match.nearest");
-            case 1 -> Text.translatable("advplayerdetector.gui.match.all");
-            case 2 -> Text.translatable("advplayerdetector.gui.match.first_come");
-            default -> Text.translatable("advplayerdetector.gui.match.nearest");
+            case 0 -> TextCompat.translatable("advplayerdetector.gui.match.nearest");
+            case 1 -> TextCompat.translatable("advplayerdetector.gui.match.all");
+            case 2 -> TextCompat.translatable("advplayerdetector.gui.match.first_come");
+            default -> TextCompat.translatable("advplayerdetector.gui.match.nearest");
         };
     }
 
-    private Text getEntryDirectionText() {
+    private Component getEntryDirectionText() {
         return switch (entryDirection) {
-            case PlayerDetectorBlockEntity.DIRECTION_EAST -> Text.translatable("advplayerdetector.gui.dir.east");
-            case PlayerDetectorBlockEntity.DIRECTION_WEST -> Text.translatable("advplayerdetector.gui.dir.west");
-            case PlayerDetectorBlockEntity.DIRECTION_SOUTH -> Text.translatable("advplayerdetector.gui.dir.south");
-            case PlayerDetectorBlockEntity.DIRECTION_NORTH -> Text.translatable("advplayerdetector.gui.dir.north");
-            case PlayerDetectorBlockEntity.DIRECTION_UP -> Text.translatable("advplayerdetector.gui.dir.up");
-            case PlayerDetectorBlockEntity.DIRECTION_DOWN -> Text.translatable("advplayerdetector.gui.dir.down");
-            default -> Text.translatable("advplayerdetector.gui.dir.any");
+            case PlayerDetectorBlockEntity.DIRECTION_EAST -> TextCompat.translatable("advplayerdetector.gui.dir.east");
+            case PlayerDetectorBlockEntity.DIRECTION_WEST -> TextCompat.translatable("advplayerdetector.gui.dir.west");
+            case PlayerDetectorBlockEntity.DIRECTION_SOUTH -> TextCompat.translatable("advplayerdetector.gui.dir.south");
+            case PlayerDetectorBlockEntity.DIRECTION_NORTH -> TextCompat.translatable("advplayerdetector.gui.dir.north");
+            case PlayerDetectorBlockEntity.DIRECTION_UP -> TextCompat.translatable("advplayerdetector.gui.dir.up");
+            case PlayerDetectorBlockEntity.DIRECTION_DOWN -> TextCompat.translatable("advplayerdetector.gui.dir.down");
+            default -> TextCompat.translatable("advplayerdetector.gui.dir.any");
         };
     }
 
-    private Text getConflictText() {
+    private Component getConflictText() {
         return switch (conflictStrategy) {
-            case 0 -> Text.translatable("advplayerdetector.gui.conflict.reset");
-            case 1 -> Text.translatable("advplayerdetector.gui.conflict.parallel");
-            case 2 -> Text.translatable("advplayerdetector.gui.conflict.ignore");
-            default -> Text.translatable("advplayerdetector.gui.conflict.ignore");
+            case 0 -> TextCompat.translatable("advplayerdetector.gui.conflict.reset");
+            case 1 -> TextCompat.translatable("advplayerdetector.gui.conflict.parallel");
+            case 2 -> TextCompat.translatable("advplayerdetector.gui.conflict.ignore");
+            default -> TextCompat.translatable("advplayerdetector.gui.conflict.ignore");
         };
     }
 
-    private Text getExecuteText() {
-        return Text.translatable(
+    private Component getExecuteText() {
+        return TextCompat.translatable(
                 executeAsConsole ? "advplayerdetector.gui.execute.console" : "advplayerdetector.gui.execute.player");
     }
 
-    private Text getRedstoneModeText() {
-        return Text.translatable(redstoneMode == 0 ? "advplayerdetector.gui.redstone.continuous"
+    private Component getRedstoneModeText() {
+        return TextCompat.translatable(redstoneMode == 0 ? "advplayerdetector.gui.redstone.continuous"
                 : "advplayerdetector.gui.redstone.pulse");
     }
 
-    private Text onOffText(boolean value) {
-        return Text.literal(value ? "ON" : "OFF");
+    private Component onOffText(boolean value) {
+        return TextCompat.literal(value ? "ON" : "OFF");
     }
 
     // ═══════════════════════════════════════════════
@@ -1353,12 +1588,12 @@ public class PlayerDetectorScreen extends HandledScreen<PlayerDetectorScreenHand
     private record Fill(int x, int y, int w, int h, int color) {
     }
 
-    private record Label(OrderedText text, int x, int y, int color) {
+    private record Label(FormattedCharSequence text, int x, int y, int color) {
     }
 
     private record Rect(int x, int y, int w, int h) {
     }
 
-    private record ScrollItem(ClickableWidget widget, int contentY) {
+    private record ScrollItem(AbstractWidget widget, int contentY) {
     }
 }

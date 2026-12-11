@@ -2,11 +2,13 @@ package com.advplayerdetector.scheduler;
 
 import com.advplayerdetector.AdvPlayerDetectorMod;
 import com.advplayerdetector.CommandEntry;
+import com.advplayerdetector.platform.CommandCompat;
+import com.advplayerdetector.platform.PermissionCompat;
+import com.advplayerdetector.platform.PlayerCompat;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.BlockPos;
-
+import net.minecraft.server.level.ServerPlayer;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -45,7 +47,7 @@ public class DetectorScheduler {
     /**
      * 为玩家调度一组延迟指令，返回会话 UUID
      */
-    public UUID scheduleCommands(MinecraftServer server, ServerPlayerEntity player,
+    public UUID scheduleCommands(MinecraftServer server, ServerPlayer player,
                                   List<CommandEntry> commands, BlockPos detectorPos,
                                   boolean executeAsConsole, boolean abortOnLeave, boolean isFallback) {
         UUID sessionId = UUID.randomUUID();
@@ -58,7 +60,7 @@ public class DetectorScheduler {
                     sessionId,
                     resolvedCommand,
                     cumulativeDelay + entry.delayTicks(),
-                    player.getUuid(),
+                    player.getUUID(),
                     detectorPos,
                     executeAsConsole,
                     abortOnLeave,
@@ -156,26 +158,25 @@ public class DetectorScheduler {
 
         try {
             // 获取目标玩家（用于位置信息和执行）
-            ServerPlayerEntity player = server.getPlayerManager().getPlayer(task.targetPlayerUuid);
+            ServerPlayer player = server.getPlayerList().getPlayer(task.targetPlayerUuid);
 
             if (task.executeAsConsole) {
                 // 以控制台身份执行（静默模式，不广播到聊天栏）
                 // 设置命令源位置为玩家位置，使 @p 等选择器能正常工作
-                ServerCommandSource source = server.getCommandSource()
-                        .withLevel(CONSOLE_PERMISSION_LEVEL)
-                        .withSilent();
+                CommandSourceStack source = PermissionCompat.withPermission(
+                        server.createCommandSourceStack(), CONSOLE_PERMISSION_LEVEL).withSuppressedOutput();
 
                 // 如果玩家在线，将命令源位置设为玩家位置
                 if (player != null && player.isAlive()) {
-                    source = source.withPosition(player.getPos())
-                            .withWorld(player.getServerWorld());
+                    source = source.withPosition(player.position())
+                            .withLevel(PlayerCompat.level(player));
                 }
 
-                server.getCommandManager().executeWithPrefix(source, command);
+                CommandCompat.execute(server.getCommands(), source, command);
             } else {
                 // 以玩家身份执行（使用玩家自己的权限）
                 if (player != null && player.isAlive()) {
-                    server.getCommandManager().executeWithPrefix(player.getCommandSource(), command);
+                    CommandCompat.execute(server.getCommands(), player.createCommandSourceStack(), command);
                 }
             }
         } catch (Exception e) {

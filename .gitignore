@@ -14,7 +14,10 @@ bin/
 
 # Minecraft run directories
 run/
-versions/
+versions/*/build/
+versions/*/run/
+versions/*/.gradle/
+.stonecutter/
 
 # Logs and crash dumps
 *.log

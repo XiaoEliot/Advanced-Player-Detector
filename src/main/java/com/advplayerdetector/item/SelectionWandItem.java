@@ -1,7 +1,7 @@
 package com.advplayerdetector.item;
 
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
-import com.advplayerdetector.platform.GuiInputCompat;
+import com.advplayerdetector.platform.PermissionCompat;
 import com.advplayerdetector.platform.PlayerCompat;
 import com.advplayerdetector.platform.TextCompat;
 import org.jetbrains.annotations.Nullable;
@@ -80,7 +80,7 @@ public class SelectionWandItem extends Item {
         if (world.isClientSide()) {
             return true;
         }
-        if (!GuiInputCompat.hasPermission(player, 2)) {
+        if (!PermissionCompat.hasPermission(player, PermissionCompat.NODE_WAND)) {
             PlayerCompat.message(player, TextCompat.translatable("advplayerdetector.gui.no_permission"), true);
             return false;
         }
@@ -133,8 +133,8 @@ public class SelectionWandItem extends Item {
             return;
         }
 
-        // 选区过程中可能被撤销 OP，应用范围前重新校验，避免借旧会话越权修改检测器
-        if (!GuiInputCompat.hasPermission(player, 2)) {
+        // 选区过程中权限可能被撤销（OP 或权限节点），应用范围前重新校验，避免借旧会话越权修改检测器
+        if (!PermissionCompat.hasPermission(player, PermissionCompat.NODE_WAND)) {
             SESSIONS.remove(player.getUUID());
             PlayerCompat.message(player, TextCompat.translatable("advplayerdetector.gui.no_permission"), true);
             return;

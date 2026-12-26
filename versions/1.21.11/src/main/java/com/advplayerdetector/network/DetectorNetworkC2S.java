@@ -3,6 +3,7 @@ package com.advplayerdetector.network;
 import com.advplayerdetector.AdvPlayerDetectorMod;
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
 import com.advplayerdetector.platform.NbtCompat;
+import com.advplayerdetector.platform.PermissionCompat;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -25,7 +26,7 @@ public class DetectorNetworkC2S {
 
     private static void handleConfigSync(ServerPlayer player, BlockPos pos, CompoundTag configNbt) {
         // 权限校验
-        if (!player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
+        if (!PermissionCompat.hasPermission(player, PermissionCompat.NODE_EDIT)) {
             AdvPlayerDetectorMod.LOGGER.warn("Player {} attempted to configure detector without permission.", player.getName().getString());
             return;
         }

@@ -4,6 +4,7 @@ import com.advplayerdetector.AdvPlayerDetectorMod;
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
 import com.advplayerdetector.platform.Id;
 import com.advplayerdetector.platform.NbtCompat;
+import com.advplayerdetector.platform.PermissionCompat;
 import com.advplayerdetector.platform.PlayerCompat;
 import com.advplayerdetector.platform.PosCompat;
 import com.advplayerdetector.platform.TextCompat;
@@ -37,7 +38,7 @@ public class DetectorNetworkC2S {
 
     private static void handleConfigSync(ServerPlayer player, BlockPos pos, CompoundTag configNbt) {
         // 权限校验
-        if (!player.hasPermissions(2)) {
+        if (!PermissionCompat.hasPermission(player, PermissionCompat.NODE_EDIT)) {
             AdvPlayerDetectorMod.LOGGER.warn("Player {} attempted to configure detector without permission.", player.getName().getString());
             return;
         }

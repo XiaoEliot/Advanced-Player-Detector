@@ -11,6 +11,7 @@ import com.advplayerdetector.core.WorldRef;
 import com.advplayerdetector.platform.LevelCompat;
 import com.advplayerdetector.platform.NbtCodec;
 import com.advplayerdetector.platform.NbtCompat;
+import com.advplayerdetector.platform.PermissionCompat;
 import com.advplayerdetector.platform.PosCompat;
 import com.advplayerdetector.platform.TextCompat;
 import com.advplayerdetector.scheduler.DetectorScheduler;
@@ -311,7 +312,8 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
     public DetectorScreenData getScreenOpeningData(ServerPlayer player) {
         CompoundTag configNbt = new CompoundTag();
         writeConfigNbt(configNbt);
-        return new DetectorScreenData(configNbt, worldPosition);
+        return new DetectorScreenData(configNbt, worldPosition,
+                PermissionCompat.hasPermission(player, PermissionCompat.NODE_SUGGEST));
     }
     *///?} else {
     @Override
@@ -320,6 +322,7 @@ public class PlayerDetectorBlockEntity extends BlockEntity implements ExtendedSc
         writeConfigNbt(configNbt);
         buf.writeNbt(configNbt);
         buf.writeBlockPos(worldPosition);
+        buf.writeBoolean(PermissionCompat.hasPermission(player, PermissionCompat.NODE_SUGGEST));
     }
     //?}
 

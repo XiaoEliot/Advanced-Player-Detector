@@ -29,6 +29,8 @@ dependencies {
     // 26.1+ 官方未混淆，无需 Yarn/Mojang 映射
     implementation("net.fabricmc:fabric-loader:${props.getProperty("loader_version")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${props.getProperty("fabric_version")}")
+    // LuckPerms 适配：内嵌 Fabric Permissions API（26.1+ 使用 implementation）
+    include(implementation("me.lucko:fabric-permissions-api:${props.getProperty("fabric_permissions_version")}")!!)
 }
 
 java {

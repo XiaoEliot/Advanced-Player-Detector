@@ -20,6 +20,8 @@ public class PlayerDetectorScreenHandler extends AbstractContainerMenu {
     private final PlayerDetectorBlockEntity be;
     private final CompoundTag configData;
     private final BlockPos blockPos;
+    /** 仅客户端使用：由界面打开数据下发；服务端实例保持默认 false */
+    private boolean canSuggest;
 
     // ── 服务端构造器（从 ExtendedScreenHandlerFactory.createMenu 调用） ──
     public PlayerDetectorScreenHandler(int syncId, Inventory playerInventory, PlayerDetectorBlockEntity be) {
@@ -36,6 +38,8 @@ public class PlayerDetectorScreenHandler extends AbstractContainerMenu {
         CompoundTag received = buf.readNbt();
         this.configData = received != null ? received : new CompoundTag();
         this.blockPos = buf.readBlockPos();
+        // 兼容旧服务端（未下发补全权限字段）：缺省不允许 Tab 补全
+        this.canSuggest = buf.isReadable() && buf.readBoolean();
     }
 
     @Override
@@ -60,6 +64,13 @@ public class PlayerDetectorScreenHandler extends AbstractContainerMenu {
      */
     public BlockPos getBlockPos() {
         return blockPos;
+    }
+
+    /**
+     * 是否允许在 GUI 指令输入框中触发 Tab 命令补全（服务端按权限节点计算后随打开数据下发）
+     */
+    public boolean canSuggest() {
+        return canSuggest;
     }
 
     /**

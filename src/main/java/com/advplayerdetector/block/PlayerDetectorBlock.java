@@ -4,7 +4,8 @@ import com.advplayerdetector.blockentity.ModBlockEntities;
 import com.advplayerdetector.blockentity.PlayerDetectorBlockEntity;
 import com.advplayerdetector.item.ModItems;
 import com.advplayerdetector.item.SelectionWandItem;
-import com.advplayerdetector.platform.GuiInputCompat;
+import com.advplayerdetector.platform.Id;
+import com.advplayerdetector.platform.PermissionCompat;
 import com.advplayerdetector.platform.PlayerCompat;
 import com.advplayerdetector.platform.TextCompat;
 import com.mojang.serialization.MapCodec;
@@ -72,6 +73,10 @@ public class PlayerDetectorBlock extends BaseEntityBlock {
                 /*.color(MaterialColor.METAL)
                 *///?}
                 .strength(3.5f)
+                //? if >=1.21.4 {
+                /*.setId(net.minecraft.resources.ResourceKey.create(
+                        net.minecraft.core.registries.Registries.BLOCK, Id.of(ModBlocks.PLAYER_DETECTOR_BLOCK_ID)))
+                *///?}
                 //? if >=26.4 {
                 /*.sound(BlockSoundSets.METAL)
                 *///?} else {
@@ -176,7 +181,7 @@ public class PlayerDetectorBlock extends BaseEntityBlock {
         if (world.isClientSide()) return UseResult.SUCCESS;
 
         // 权限校验
-        if (!GuiInputCompat.hasPermission(player, 2)) {
+        if (!PermissionCompat.hasPermission(player, PermissionCompat.NODE_EDIT)) {
             PlayerCompat.message(player, TextCompat.translatable("advplayerdetector.gui.no_permission"), true);
             return UseResult.FAIL;
         }

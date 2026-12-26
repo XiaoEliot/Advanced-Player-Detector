@@ -32,3 +32,4 @@ Thumbs.db
 MTR/
 .trae/
 local.properties
+.modrinth_token

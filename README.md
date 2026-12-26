@@ -8,7 +8,7 @@
 一个功能强大的 Minecraft Fabric 模组，提供高度可定制的玩家检测器方块，支持 GUI 配置、选区杖快速选区、延迟指令调度和红石信号输出。
 
 **Mod ID:** `adv_player_detector`  
-**版本:** 1.4.1（多版本工程：同一份源码构建 11 个 Minecraft 版本）
+**版本:** 1.5.0（多版本工程：同一份源码构建 11 个 Minecraft 版本）
 
 ## 支持版本
 
@@ -47,7 +47,7 @@
 - **安全出口** - 潜行 + 右键可随时取消本次选点
 - **关联检测器** - 手持选区杖右键「玩家检测器」方块即关联该检测器并进入选区模式（此时不打开 GUI）
 - **轻量绑定** - 绑定关系只保存在服务端内存，断线、选完或取消即失效，不写入存档；中途切换手持物品不会丢失会话
-- **校验完备** - 需 OP 等级 2+；玩家与检测器必须在同一维度；检测器所在区块未加载时提示靠近（不会为了校验而同步加载区块）；检测器被破坏时提示并自动结束本次选点
+- **校验完备** - 需权限节点 `adv_player_detector.wand`（未安装 LuckPerms 或节点未定义时回退 OP 等级 2+）；玩家与检测器必须在同一维度；检测器所在区块未加载时提示靠近（不会为了校验而同步加载区块）；检测器被破坏时提示并自动结束本次选点
 
 ### 匹配模式
 
@@ -110,15 +110,27 @@
 - 指令支持上移/下移/删除排序（▲ / ▼ / ✕）
 - 指令旁边有 %P 快捷填入按钮，点击可在光标位置插入 %player%
 - 指令条数上限与服务端校验一致（单个列表 16 条），区块标题行显示 `n / 16` 计数器，达到上限时「+添加」按钮禁用并提示原因
-- **Tab 键命令自动补全** - 在指令输入框中按 Tab 键触发服务端命令建议查询（需 OP 等级 2+）
+- **Tab 键命令自动补全** - 在指令输入框中按 Tab 键触发服务端命令建议查询（需权限节点 `adv_player_detector.suggest`，未安装 LuckPerms 或节点未定义时回退 OP 等级 2+；服务端按节点计算后随界面打开数据下发，仅影响 UI 提示，不是安全边界）
 - **内置解释/提示系统**：
   - **悬停提示（Tooltip）** - 鼠标悬停在下拉按钮/输入框上即显示该选项的工作方式，覆盖检测模式、检测间隔、P1/P2 坐标、匹配模式、进入方向、冲突策略、+添加、指令输入框、%P 占位符、延迟、s→t 换算、上移/下移/删除、中断离开、兜底指令、执行身份、红石输出、脉冲时长、信号强度
   - **区域内嵌说明** - 各区域下方提供灰色小字段落说明（随内容滚动），解释该区域内各选项如何配合工作
 - 坐标输入框提供占位提示：坐标为 0 时输入框留空，由灰色占位符 `0` 提示默认值，无需每次打开都手动删除预填的 0；保存时空白坐标框按占位符语义视为 0，而切换模式、增删指令等其他交互时空框保留原值，不会静默把坐标重置为 0
 - 坐标输入框支持小数输入（如 `10.5`），字符上限 13 位、宽度加大，可容纳 `-30000000.000` 这类合法极值（服务端允许 ±30000000，Y 限制 -64..320；NaN / Infinity 等非有限值由服务端归零）
-- 权限校验（需要 OP 等级 2+）
-- 兼容 LuckPerms 权限系统
+- 权限校验：打开 GUI 与保存配置需权限节点 `adv_player_detector.edit`（未安装 LuckPerms 或节点未定义时回退 OP 等级 2+）；权限判定通过内嵌的 Fabric Permissions API 完成，无需单独安装
+- 兼容 LuckPerms 权限系统：LuckPerms 显式授予（TRUE）放行、显式拒绝（FALSE）拒绝（可压过原版 OP 等级 2），未安装 LuckPerms 时行为与旧版本一致
 - Mod Menu 集成支持（26.4 除外：该版本暂无 Mod Menu 集成）
+
+### 权限节点（LuckPerms）
+
+权限判定通过内嵌的 Fabric Permissions API（`me.lucko:fabric-permissions-api`，以 jar-in-jar 打包进模组 JAR，**无需单独安装**；Fabric Loader 会自动与 LuckPerms 自带的同名库去重）完成。判定语义：LuckPerms 显式 TRUE 放行、显式 FALSE 拒绝（可压过原版 OP 等级 2）；未安装 LuckPerms 或节点未定义时回退原版 OP 等级 2+，与旧版本行为一致。
+
+| 权限节点 | 作用 | 说明 |
+|---|---|---|
+| `adv_player_detector.edit` | 右键打开检测器 GUI、保存配置（C2S `config_sync`） | **安全提示**：授予该节点等价于允许该玩家通过检测器配置以控制台权限等级 2 执行的指令（如 `give`/`tp` 等；`op`/`ban` 需 3+ 不可执行），仅授予可信玩家 |
+| `adv_player_detector.wand` | 选区杖绑定检测器与选区应用 | 未安装 LuckPerms 或节点未定义时回退 OP 等级 2+ |
+| `adv_player_detector.suggest` | GUI 指令输入框 Tab 命令补全 | 服务端按节点计算后随界面打开数据下发；仅 UI 体验提示，不是安全边界 |
+
+> 兼容性提示：1.20.6+ 的界面打开数据（`DetectorScreenData`）新增了 boolean 字段（Tab 补全权限），属于破坏性线格式变更，客户端与服务端需使用同一版本模组；≤1.20.4 已做旧服务端兼容读取（缺字段默认不允许 Tab 补全）。
 
 ### 数据持久化
 
@@ -144,16 +156,17 @@
 | 1.21.1 | 0.16.14+ | 0.116.0+1.21.1 | 21 |
 | 1.21.4 | 0.16.14+ | 0.119.4+1.21.4 | 21 |
 | 1.21.5 | 0.16.14+ | 0.128.1+1.21.5 | 21 |
-| 1.21.11 | 0.16.14+ | 0.140.0+1.21.11 | 21 |
+| 1.21.11 | 0.17.3+ | 0.140.0+1.21.11 | 21 |
 | 26.4 | 0.20.1+ | 0.169.2+26.4 | 25 |
 
 > 26.4 为官方未混淆版本，构建与运行均需 Java 25；其余版本按上表使用 Java 17 / 21。
+> 1.21.11 的 Fabric Loader 下限为 0.17.3：内嵌的 fabric-permissions-api 0.6.1 要求 Loader >=0.17.0，Fabric API 0.140.0+1.21.11 本身也要求 0.17.3+。
 
 ### 安装步骤
 
 1. 确保已安装 [Fabric Loader](https://fabricmc.net/use/installer/)
 2. 下载 [Fabric API](https://modrinth.com/mod/fabric-api) 并放入 `mods` 文件夹
-3. 下载与游戏版本匹配的本模组 JAR（文件名形如 `adv-player-detector-1.4.1+1.20.4.jar`）并放入 `mods` 文件夹
+3. 下载与游戏版本匹配的本模组 JAR（文件名形如 `adv-player-detector-1.5.0+1.20.4.jar`）并放入 `mods` 文件夹
 4. 启动游戏
 
 ### 从源码构建
@@ -169,7 +182,7 @@ cd Advanced-Player-Detector
 # 构建全部 11 个版本
 ./gradlew build
 
-# 构建产物位于 versions/<版本>/build/libs/adv-player-detector-1.4.1+<版本>.jar
+# 构建产物位于 versions/<版本>/build/libs/adv-player-detector-1.5.0+<版本>.jar
 ```
 
 > 构建环境说明：
@@ -178,6 +191,36 @@ cd Advanced-Player-Detector
 > - 版本矩阵在 `settings.gradle.kts` 注册（共 11 个版本），当前激活版本由 `stonecutter.gradle.kts` 指定（1.20.4）
 > - 1.18.2–1.21.11 走 `build-legacy.gradle.kts`（Mojang 官方映射 + `fabric-loom-remap`）；26.4 走 `build-modern.gradle.kts`（官方未混淆，`fabric-loom`，无需映射）
 > - `versions/1.20.4/gradle.properties` 仍保留 `yarn_mappings` 字段，但构建脚本统一使用 Mojang 官方映射，该字段当前未被使用
+
+### 发布到 Modrinth
+
+线上项目：[Advanced Player Detector](https://modrinth.com/mod/adv-player-detector)（项目 ID `9a9ELYd6`）
+
+**前置条件**
+
+1. 先构建全部 11 个版本（`.\gradlew.bat build`），产物需位于 `versions/<版本>/build/libs/`
+2. 运行 Gradle 需 Java 25（见上方「从源码构建」的环境说明）
+3. 在 Modrinth 账号设置中创建 PAT，权限至少包含：`PROJECT_READ`、`PROJECT_CREATE`、`PROJECT_WRITE`、`VERSION_CREATE`、`VERSION_WRITE`
+4. 令牌保存位置（按优先级）：`-Token` 参数 > 环境变量 `MODRINTH_TOKEN` > `%USERPROFILE%\.modrinth_token` 文件
+
+**执行命令**
+
+```powershell
+# 上传全部版本并提交审核
+.\scripts\publish-modrinth.ps1
+
+# 只上传，不提交审核
+.\scripts\publish-modrinth.ps1 -SkipSubmit
+```
+
+**脚本行为要点**
+
+- 项目不存在时以草稿创建（正文读取 `scripts/modrinth-description.md`，图标取 `src/main/resources/assets/adv_player_detector/icon.png`）；项目已存在则直接复用
+- 版本矩阵与默认版本从 `settings.gradle.kts` 解析，`mod_version` 从 `versions/<vcsVersion>/gradle.properties` 读取，新增版本时无需改脚本
+- 按 `adv-player-detector-<mod_version>+<MC版本>.jar` 精确匹配主 JAR，避免误传旧产物
+- 每个版本自动配置：对应 Minecraft 版本、`fabric` 加载器、`release` 类型、Fabric API 必需依赖、Mod Menu 可选依赖（26.4 除外）、中英双语 changelog；`vcsVersion`（1.20.4）标记为 featured
+- 幂等：已存在的版本号自动跳过，可重复执行；遇到 429 限流或 5xx 会按 `Retry-After` 退避重试（最多 5 次）
+- 仅当项目处于 `draft` / `rejected` / `withheld` 时，才 PATCH `status=processing` 提交审核；审核中或已上架时跳过送审
 
 ## 多版本支持
 
@@ -205,7 +248,7 @@ cd Advanced-Player-Detector
 - **网络**：1.20.4 及更早使用 `PacketByteBuf` 通道；1.20.6–26.4 使用 `CustomPayload`（`ConfigSyncPayload`）与 `DetectorScreenData` 数据对象
 - **NBT**：1.21.5 的 getter 返回 `Optional`，由 `NbtCompat` 统一适配为 `getXxxOr` / `getListOrEmpty`；1.21.11 / 26.4 的方块实体改用 `ValueInput` / `ValueOutput`，由版本覆盖的 `NbtCodec` 承接（键名与 `CompoundTag` 路径一致）
 - **标识符**：1.21.11 / 26.4 将 `ResourceLocation` 重命名为 `Identifier`，由版本覆盖的 `Id` / `RegistryCompat` 收敛
-- **权限**：1.21.11+ 使用 `PermissionSet`（`LevelBasedPermissionSet.GAMEMASTER` / `MODERATOR`），旧版本使用 int 权限等级，由 `PermissionCompat` / `CommandSourceCompat` 收敛
+- **权限**：1.21.11+ 使用 `PermissionSet`（`LevelBasedPermissionSet.GAMEMASTER` / `MODERATOR`），旧版本使用 int 权限等级，由 `PermissionCompat` / `CommandSourceCompat` 收敛；权限节点（`adv_player_detector.edit` / `.wand` / `.suggest`）经内嵌 Fabric Permissions API 判定，未安装 LuckPerms 时回退原版 OP 等级 2+
 - **菜单注册**：1.20.6–1.21.11 使用 Fabric `ExtendedScreenHandlerType`；26.4 改用 Fabric menu API 的 `ExtendedMenuType` + `ExtendedMenuProvider`，界面在 `onInitializeClient` 中直接注册到 `BuiltInClientRegistries.MENU_SCREEN`（Fabric 会延迟该注册表冻结）
 - **注册表 / 坐标 / 命令 / 数学**：分别由 `RegistryCompat`、`PosCompat`、`CommandCompat`、`CommandSourceCompat`、`MathCompat` 收敛差异
 
@@ -235,7 +278,7 @@ cd Advanced-Player-Detector
 > - **精确坐标**：选区杖捕获玩家脚部坐标并向下取整到 0.1，支持 0.1 格级别选区；区域模式下若某个轴没有厚度，会自动向外补 1 格，避免生成体积为 0、永远无法触发的盒子
 > - 潜行 + 右键 = 取消本次选点（安全出口）
 > - 绑定关系只保存在服务端内存，不写入存档：断线、选区完成或取消后即失效；中途切换手持物品不会丢失会话，切回选区杖可继续选点
-> - 需要 OP 等级 2+；玩家与检测器必须在同一维度；检测器所在区块未加载时会提示靠近后再选点
+> - 需要权限节点 `adv_player_detector.wand`（未安装 LuckPerms 或节点未定义时回退 OP 等级 2+）；玩家与检测器必须在同一维度；检测器所在区块未加载时会提示靠近后再选点
 > - 右键空气或石头等不可交互方块均可选点；对着箱子、工作台等可交互方块右键时会被其界面拦截，不会选点（原版交互链路的固有行为，可退回对着空气右键）
 
 ### 配置检测器
@@ -319,6 +362,9 @@ tp %player% 0 64 0
 ├── build-legacy.gradle.kts          # 混淆版本构建脚本（≤1.21.11，fabric-loom-remap）
 ├── build-modern.gradle.kts          # 26.4 未混淆版本构建脚本（fabric-loom，无需映射）
 ├── gradle.properties                # 公共 Gradle 配置
+├── scripts/                         # 发布脚本
+│   ├── publish-modrinth.ps1         # Modrinth 批量发布（PowerShell 7）
+│   └── modrinth-description.md      # Modrinth 项目页中英双语描述正文
 ├── src/main/java/com/advplayerdetector/   # 共享源码（所有版本共用）
 │   ├── AdvPlayerDetectorMod.java          # 模组主类
 │   ├── AdvPlayerDetectorClient.java       # 客户端初始化
@@ -347,7 +393,7 @@ tp %player% 0 64 0
 │   │   ├── CommandSourceCompat.java       # 客户端命令源
 │   │   ├── LevelCompat.java               # 方块更新
 │   │   ├── GuiInputCompat.java            # GUI 输入事件
-│   │   ├── PermissionCompat.java          # 命令源权限（1.21.11+ PermissionSet）
+│   │   ├── PermissionCompat.java          # 命令源权限 + LuckPerms 权限节点判定（1.21.11+ PermissionSet）
 │   │   ├── MathCompat.java                # 数学工具（跨版本收敛）
 │   │   └── NetworkClient.java             # 客户端网络发送
 │   ├── block/                             # 方块注册与检测器方块
@@ -358,7 +404,7 @@ tp %player% 0 64 0
 │   ├── scheduler/                         # 延迟指令调度器
 │   └── screen/                            # GUI 与屏幕处理器
 └── versions/<版本>/                       # 版本专属覆盖与属性
-    ├── gradle.properties                  # loader / fabric-api / modmenu / java 版本
+    ├── gradle.properties                  # loader / fabric-api / modmenu / fabric-permissions-api / java 版本
     ├── src/main/java/...                  # 仅覆盖有差异的类
     └── src/main/resources/...             # 仅 1.18.2 / 1.19.2 / 26.4 提供 fabric.mod.json；1.18.2 / 1.19.2 另提供 mixins 配置
 ```
@@ -388,8 +434,9 @@ tp %player% 0 64 0
 | 组件 | 版本 |
 |------|------|
 | Minecraft | 1.18.2 / 1.19.2 / 1.19.4 / 1.20.1 / 1.20.4 / 1.20.6 / 1.21.1 / 1.21.4 / 1.21.5 / 1.21.11 / 26.4 |
-| Fabric Loader | 0.15.3（1.18–1.20.4）/ 0.15.11（1.20.6）/ 0.16.14（1.21.1–1.21.11）/ 0.20.1（26.4） |
+| Fabric Loader | 0.15.3（1.18–1.20.4）/ 0.15.11（1.20.6）/ 0.16.14（1.21.1–1.21.5）/ 0.17.3（1.21.11）/ 0.20.1（26.4） |
 | Fabric API | 见「环境要求」版本表 |
+| Fabric Permissions API | 内嵌（jar-in-jar，无需单独安装）：0.3.1（1.18.2–1.21.1）/ 0.3.3（1.21.4–1.21.5）/ 0.6.1（1.21.11）/ 0.7.2（26.4）；可选集成 LuckPerms |
 | Fabric Loom | 1.19.7（1.18–1.21.11 用 `net.fabricmc.fabric-loom-remap`；26.4 用 `net.fabricmc.fabric-loom`） |
 | Stonecutter | 0.10.1 |
 | 映射 | Mojang 官方映射（1.18–1.21.11）；26.4 官方未混淆，无需映射 |
@@ -397,6 +444,64 @@ tp %player% 0 64 0
 | Gradle | 9.8.0 |
 
 ## 更新日志
+
+### 2026-12-26 - LuckPerms 适配（权限节点 + 内嵌 Fabric Permissions API）
+
+**权限节点（对外契约）**
+- 新增三个权限节点：`adv_player_detector.edit`（右键打开检测器 GUI、保存配置 C2S `config_sync`）、`adv_player_detector.wand`（选区杖绑定检测器与选区应用）、`adv_player_detector.suggest`（GUI 指令输入框 Tab 命令补全）
+- 判定语义：LuckPerms 显式 TRUE 放行、显式 FALSE 拒绝（可压过原版 OP 等级 2）；未安装 LuckPerms 或节点未定义时回退原版 OP 等级 2+，与旧版本行为一致
+- `edit` 安全提示：授予该节点等价于允许该玩家通过检测器配置以控制台权限等级 2 执行的指令（如 `give`/`tp` 等；`op`/`ban` 需 3+ 不可执行），仅授予可信玩家
+- `suggest` 仅影响 UI 体验提示，不是安全边界：服务端按节点计算后随界面打开数据下发
+
+**后端改动**
+- `platform/PermissionCompat.java`：新增节点常量、`hasPermission(Player, String)`、`hasVanillaPermission`；原 `GuiInputCompat.hasPermission` 已移除并迁入
+- 调用点：`block/PlayerDetectorBlock`（打开 GUI）、`item/SelectionWandItem`（绑定与选区应用）、各版本 `network/DetectorNetworkC2S`（保存配置）、`blockentity/PlayerDetectorBlockEntity` + `screen/PlayerDetectorScreenHandler` + `screen/DetectorScreenData`（`suggest` 下发）
+- 依赖内嵌：`me.lucko:fabric-permissions-api` 以 jar-in-jar 打包进模组 JAR，用户无需单独安装；Fabric Loader 会自动与 LuckPerms 自带的同名库去重
+- `build-legacy.gradle.kts` 使用 `include(modImplementation(...))` 且设置 `isTransitive = false`；`build-modern.gradle.kts` 使用 `include(implementation(...))`
+- 修复 1.21.4+ 启动崩溃：方块与物品的 `Properties` 未调用 `setId(...)`（`PlayerDetectorBlock`、`ModItems`；1.21.11 报 `NullPointerException: Block id not set`），1.21.4 / 1.21.5 / 1.21.11 / 26.4 均受影响，现按版本条件编译补齐 `setId`
+
+**前端改动**
+- `screen/PlayerDetectorScreen` 改为读取 `handler.canSuggest()` 控制 Tab 补全入口（不再直接查询 OP 等级）
+
+**数据/配置变更**
+- 1.20.6+ 的界面打开数据（`DetectorScreenData`）新增 boolean 字段（Tab 补全权限），属于破坏性线格式变更，需要客户端与服务端使用同一版本模组；≤1.20.4 已做旧服务端兼容读取（缺字段默认不允许 Tab 补全）
+- 每个版本 `versions/<版本>/gradle.properties` 新增 `fabric_permissions_version`（1.18.2–1.21.1 用 0.3.1，1.21.4 / 1.21.5 用 0.3.3，1.21.11 用 0.6.1，26.4 用 0.7.2）
+- 4 份 `fabric.mod.json` 的 depends 增加 `"fabric-permissions-api-v0": "*"`
+- `versions/1.21.11/gradle.properties` 的 `loader_version` 由 `0.16.14` 提升为 `0.17.3`（内嵌的 fabric-permissions-api 0.6.1 要求 Fabric Loader >=0.17.0；Fabric API 0.140.0+1.21.11 本身也要求 0.17.3+）
+- `mod_version` 提升至 1.5.0
+- 无 NBT 字段变化、无数据库迁移、无新增环境变量
+
+**验证**
+- 11 个版本全量构建通过；代码审查通过；安全审计通过；1.20.4 专用服务端 `runServer` 启动成功（Fabric Loader 0.15.3，模组与内嵌权限 API 正常加载）；1.21.11 专用服务端 `runServer` 启动成功（Fabric Loader 0.17.3，`1.5.0+1.21.11` 与内嵌权限 API 0.6.1 正常加载并到达 `Done`）
+
+**部署与运维注意**
+- 1.21.11 需 Fabric Loader 0.17.3+；其余版本加载器要求不变
+- 1.20.6+ 客户端与服务端必须使用同一版本模组（界面打开数据线格式变更）
+- 未安装 LuckPerms 时行为与旧版本一致（OP 等级 2+）；安装 LuckPerms 后可用 `/lp user <玩家> permission set adv_player_detector.edit true` 等方式授予节点
+- 模组版本由 1.4.1 提升至 1.5.0；1.21.4+ 已修复启动崩溃，可直接替换旧 JAR
+
+### 2026-12-12 - 新增 Modrinth 发布脚本，模组上线 Modrinth
+
+**发布脚本**
+- 新增 `scripts/publish-modrinth.ps1`（PowerShell 7）：通过 Modrinth API v2 批量发布全部 11 个版本
+- 令牌来源优先级：`-Token` 参数 > 环境变量 `MODRINTH_TOKEN` > `%USERPROFILE%\.modrinth_token` 文件
+- 项目不存在时以草稿创建（含图标与描述正文），已存在则复用；版本矩阵从 `settings.gradle.kts` 解析，按 `adv-player-detector-<mod_version>+<MC版本>.jar` 精确匹配主 JAR
+- 每个版本自动配置对应 Minecraft 版本、`fabric` 加载器、`release` 类型、Fabric API 必需依赖、Mod Menu 可选依赖（26.4 除外）与中英双语 changelog；`vcsVersion`（1.20.4）标记为 featured
+- 幂等：已存在的版本号自动跳过，可重复执行；429 限流与 5xx 按 `Retry-After` 退避重试（最多 5 次）；`-SkipSubmit` 可只上传不提交审核
+- 仅当项目处于 `draft` / `rejected` / `withheld` 时，才 PATCH `status=processing` 提交审核
+
+**文档**
+- 新增 `scripts/modrinth-description.md`：Modrinth 项目页的中英双语描述正文，脚本创建项目时读取该文件
+- README 新增「发布到 Modrinth」小节，并在「项目结构」中补充 `scripts/`
+
+**数据/配置变更**
+- 无 NBT 字段变化、无数据库迁移、无新增构建依赖
+- 新增可选环境变量 `MODRINTH_TOKEN`（仅发布脚本使用，不影响构建与游戏运行）
+
+**部署与运维注意**
+- 发布前需先构建全部 11 个版本，且运行 Gradle 需 Java 25
+- PAT 需具备 `PROJECT_READ`、`PROJECT_CREATE`、`PROJECT_WRITE`、`VERSION_CREATE`、`VERSION_WRITE` 权限
+- 线上项目：https://modrinth.com/mod/adv-player-detector（项目 ID `9a9ELYd6`），已上传 11 个版本，当前状态为审核中（`processing`）
 
 ### 2026-12-11 - 多版本扩展至 11 个版本（新增 1.21.11 与 26.4）
 
@@ -643,7 +748,7 @@ tp %player% 0 64 0
 - 在指令输入框中按 Tab 键触发命令建议查询
 - 通过 `CommandDispatcher` 获取服务端命令补全建议
 - 线程安全设计：UI 修改在渲染线程上执行
-- 需 OP 等级 2+ 方可使用
+- 需 OP 等级 2+ 方可使用（2026-12-26 起改为权限节点 `adv_player_detector.suggest`，未安装 LuckPerms 时仍回退 OP 等级 2+）
 
 **其他改进**
 - 新增翻译键 `advplayerdetector.gui.detection_settings`（中文：检测设置 / 英文：Detection Settings）
@@ -663,7 +768,7 @@ tp %player% 0 64 0
 - 全功能 GUI 配置界面，支持中文
 - 指令列表支持滚动显示，最多显示 4 条
 - %P 快捷填入按钮
-- 权限校验（OP 等级 2+），兼容 LuckPerms
+- 权限校验（OP 等级 2+），兼容 LuckPerms（2026-12-26 起改为三个权限节点 + 回退 OP 等级 2+，见置顶更新日志）
 - NBT 数据持久化
 - Mod Menu 兼容
 - 控制台执行命令使用静默模式

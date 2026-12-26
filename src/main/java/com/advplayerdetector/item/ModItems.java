@@ -16,13 +16,23 @@ import net.minecraft.world.item.Item;
 public class ModItems {
     public static final BlockItem PLAYER_DETECTOR_BLOCK_ITEM = (BlockItem) RegistryCompat.registerItem(
             Id.of("player_detector_block"),
-            new BlockItem(ModBlocks.PLAYER_DETECTOR_BLOCK, new Item.Properties())
+            new BlockItem(ModBlocks.PLAYER_DETECTOR_BLOCK, new Item.Properties()
+                    //? if >=1.21.4 {
+                    /*.setId(net.minecraft.resources.ResourceKey.create(
+                            net.minecraft.core.registries.Registries.ITEM, Id.of("player_detector_block")))
+                    *///?}
+            )
     );
 
     /** 选区杖：右键检测器关联，右键空气依次设定两个角点 */
     public static final Item SELECTION_WAND = RegistryCompat.registerItem(
             Id.of("selection_wand"),
-            new SelectionWandItem(new Item.Properties().stacksTo(1))
+            new SelectionWandItem(new Item.Properties().stacksTo(1)
+                    //? if >=1.21.4 {
+                    /*.setId(net.minecraft.resources.ResourceKey.create(
+                            net.minecraft.core.registries.Registries.ITEM, Id.of("selection_wand")))
+                    *///?}
+            )
     );
 
     public static void register() {

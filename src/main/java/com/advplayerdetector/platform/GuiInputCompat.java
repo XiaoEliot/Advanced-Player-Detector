@@ -2,7 +2,6 @@ package com.advplayerdetector.platform;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.world.entity.player.Player;
 
 /**
  * 跨版本 GUI 输入兼容。
@@ -30,16 +29,6 @@ public final class GuiInputCompat {
         /*return mapping.matches(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, 0));
         *///?} else {
         return mapping.matches(keyCode, scanCode);
-        //?}
-    }
-
-    public static boolean hasPermission(Player player, int level) {
-        //? if >=1.21.11 {
-        /*return player.permissions().hasPermission(level >= 2
-                ? net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER
-                : net.minecraft.server.permissions.Permissions.COMMANDS_MODERATOR);
-        *///?} else {
-        return player.hasPermissions(level);
         //?}
     }
 }

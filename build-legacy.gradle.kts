@@ -30,6 +30,11 @@ dependencies {
     modImplementation("net.fabricmc:fabric-loader:${props.getProperty("loader_version")}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${props.getProperty("fabric_version")}")
     modCompileOnly("com.terraformersmc:modmenu:${props.getProperty("modmenu_version")}")
+    // LuckPerms 适配：内嵌 Fabric Permissions API，未安装权限模组时回退原版权限等级。
+    // 排除其传递依赖（fabric-loader / fabric-api-base 已由本模组提供），避免开发环境加载器版本被抬高
+    val fabricPermissionsApi = modImplementation("me.lucko:fabric-permissions-api:${props.getProperty("fabric_permissions_version")}")!!
+    (fabricPermissionsApi as org.gradle.api.artifacts.ExternalModuleDependency).isTransitive = false
+    include(fabricPermissionsApi)
 }
 
 java {

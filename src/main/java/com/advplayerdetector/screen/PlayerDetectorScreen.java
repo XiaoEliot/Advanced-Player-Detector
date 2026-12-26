@@ -1403,7 +1403,7 @@ public class PlayerDetectorScreen extends AbstractContainerScreen<PlayerDetector
             return;
         }
         if (this.minecraft == null || this.minecraft.player == null
-                || !GuiInputCompat.hasPermission(this.minecraft.player, 2)) {
+                || !handler.canSuggest()) {
             return;
         }
 
